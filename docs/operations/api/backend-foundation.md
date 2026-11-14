@@ -1,0 +1,169 @@
+# Issue #170 backend foundation — unreleased
+
+This is an **incomplete implementation checkpoint**, not the completed Delivery 1
+or Delivery 2 release. Do not deploy it as an operational API or build a production
+GUI against it. The [tracker](../../architecture/backend-development-tracker.md)
+identifies remaining same-Issue work. The [approved design](../../architecture/backend-api-architecture.md)
+remains the scope authority.
+
+## Implemented Python services
+
+- `ApplicationDatabase(path='data/application/orbitflow.db')`: explicit
+  `initialize()` runs Alembic revision `0001_foundation`; starts empty without legacy
+  backfill. WAL, foreign keys, FULL synchronization and 30-second lock waiting.
+  `transaction()` reserves the SQLite writer before reads and commits or rolls
+  back as a unit. `close()` disposes connections. Unsupported schema versions fail.
+  Downgrade refuses destructive deletion: retain an operator-validated backup.
+- `SqliteInventoryStore(database, id_factory=None)` supports `contexts()`,
+  `reconcile(DeviceContext)` and `record_failure(management_ip, attempted_at, error)`.
+  Verified vendor/serial matches reuse ID across addresses; replacements receive
+  distinct IDs. Serial-less captures remain separate unresolved identities.
+  Failure preserves good facts and stores fixed `COLLECTION_FAILED`, ignoring
+  arbitrary error text. Inputs must already be sanitized by the inventory resolver.
+- `ProjectionService(database).publish(Capture(...))` atomically records capability
+  outcomes and idempotency receipts. Supported capabilities: `interfaces`,
+  `forwarding`, `vlan_objects`. Records must be the existing normalized dataclasses,
+  already sanitized; raw output/dictionaries are rejected. Time must be timezone
+  aware. A `None` scope covers the whole capability; string scope covers one exact
+  interface identity, or the compact JSON array `[object_type, object_id]` for VLAN
+  objects. Complete successful empty capture clears only its covered scope.
+  Failed/incomplete captures preserve facts. Capture time, run ID and scope provide
+  deterministic ordering; newer exact scopes survive older overlapping full captures.
+  `.saved(device_id, capability)` returns per-record run/time provenance, scope
+  metadata and latest attempts. Public VLAN objects expose `bridge_domain_id` from
+  `VlanObject.domain_id`; vendor models are unchanged.
+
+These services are **not yet wired into existing collection workflows**. The
+SQLite adapter is opt-in; JSON inventory paths, IDs, approved plans, CLI report
+exports and existing spool cleanup behavior remain unchanged. Consequently SQLite
+is not yet the canonical observed inventory. No MAC/compliance/backup projection,
+run registry, replay or secure cleanup service exists at this checkpoint.
+
+## Dependencies and new-host setup
+
+Implementation uses the owner's installed Python 3.14.4 environment. No sandbox
+package installation or index probe was performed. Tested installed backend
+versions: FastAPI 0.162.7, SQLAlchemy 2.1.8, Alembic 1.20.1, Uvicorn 0.54.0,
+HTTPX 0.28.1, Pydantic 2.14.3 and Starlette 1.10.0. Direct runtime dependencies are declared in root `requirements.txt`;
+`requirements-dev.txt` includes HTTPX for deterministic HTTP tests. Existing pytest,
+Paramiko and OpenPyXL requirements are retained.
+
+**New-host first installation is operator-managed and pending validation.** From a
+clean repository checkout, the operator may run:
+
+Linux:
+
+```bash
+python3.14 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+# Development/test host only:
+python -m pip install -r requirements-dev.txt
+export PYTHONPATH="$PWD/src"
+python -m orbitflow.backend initialize
+python -m orbitflow.backend bootstrap --username admin
+python -m orbitflow.backend serve --host 127.0.0.1 --port 8000
+```
+
+Windows PowerShell (CLI compatibility and local development only; production
+backend deployment targets Linux):
+
+```powershell
+py -3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
+$env:PYTHONPATH = Join-Path (Get-Location) 'src'
+python -m orbitflow.backend initialize
+python -m orbitflow.backend bootstrap --username admin
+python -m orbitflow.backend serve --host 127.0.0.1 --port 8000
+```
+
+Bootstrap requests a hidden password and confirmation (12–1024 characters). It
+creates the first admin once, with PBKDF2-SHA256/600,000 rounds and a random salt.
+It refuses when any account exists. Never pass passwords as process arguments.
+Use `--database PATH` **before** the subcommand to select an isolated test database.
+No credentials or observations are imported. Initialization and schema export
+have filesystem effects, but perform no network operations. Backend administration
+is outside the interactive network console under the owner's backend-only scope;
+no menu or GUI is added.
+
+The listener uses one managed worker, no trusted proxy headers and no Uvicorn
+access logger. Default secure cookies require an operator-controlled HTTPS reverse
+proxy. Do not transmit login credentials to this loopback HTTP listener across a
+network. TLS proxy/service deployment, recovery and load validation remain pending.
+Restrict the service account, database directory and logs with OS permissions.
+SQLite audit records currently have no independent tamper-resistant archive.
+
+## Implemented HTTP checkpoint
+
+`create_app(database, log_root='outputs/logs', secure_cookies=True)` requires an
+initialized database. `secure_cookies=False` is for isolated local tests only.
+The [foundation OpenAPI snapshot](openapi-foundation.json) describes this checkpoint,
+**not the full released API**. Export the exact running schemas with:
+
+```bash
+PYTHONPATH=src python -m orbitflow.backend openapi --output outputs/validation/api/openapi.json
+```
+
+| Method/path | Permission | Behavior |
+|---|---|---|
+| POST `/api/v1/auth/login` | Public | JSON username/password; creates audited 8-hour session, HttpOnly Secure SameSite=Strict host cookie; returns CSRF token and `expires_in` |
+| GET `/api/v1/auth/me` | Authenticated | Stable user ID and role |
+| POST `/api/v1/auth/logout` | Authenticated + X-CSRF-Token | Atomically audits and revokes current session, 204 |
+| GET `/api/v1/devices` | Admin | Saved inventory `items`, initially empty; never connects |
+| GET `/api/v1/system/health` | Admin | SQLite read check; `{"status":"ok"}` |
+| GET `/openapi.json` | Public | Foundation schema; no saved device data |
+
+Login accepts only username (1–64 chars), password (1–1024 chars), no additional
+fields. Invalid credentials return generic 401; validation returns sanitized 422.
+Five attempts per account hash per 60 seconds are permitted, including unknown
+accounts; throttled attempts return generic 401. Sessions store token/CSRF hashes,
+never plaintext tokens. Bootstrap/login/logout mutations fail if their same-
+transaction audit insert fails. Session records are checked on every request.
+No bearer credential, user CRUD, device groups/scopes or password-change routes
+are implemented yet. Saved inventory is therefore restricted to admin. Password
+hashing and SQLite calls currently run synchronously in the ASGI request task;
+login throughput/load hardening remains unfinished.
+
+All responses have `X-Request-ID`, `Cache-Control: no-store` and
+`X-Content-Type-Options: nosniff`. Errors use
+`{"error":{"code":"...","message":"...","request_id":"..."}}`.
+Unauthenticated reads return 401 `AUTHENTICATION_REQUIRED`; viewer/operator saved
+inventory requests return 403 `PERMISSION_DENIED`; missing/invalid mutation CSRF
+returns 403 `CSRF_REQUIRED`; unexpected errors return 500 `INTERNAL_ERROR`.
+Unknown paths use sanitized `HTTP_ERROR`. Validation never echoes rejected values.
+File logging failures return sanitized 503 `LOGGING_UNAVAILABLE`, avoiding raw
+server traceback fallback; durable audit still controls protected mutations.
+No CORS origins are allowed by default.
+
+Every received response is logged under
+`outputs/logs/api/YYYY-MM-DD/access.log` with route template (unmatched path is
+`[unmatched]`), method, status, request ID, actor when resolved, duration and result.
+Query strings, credential bodies, cookies and arbitrary exception text are omitted.
+Unexpected errors have safe category/frame diagnostics in `exceptions.log`.
+The shared logger supplies UTC dates, 2 MiB rotation and three backups. Audit
+records are transactional SQLite records; file logs are not the audit authority.
+Login authentication file events are emitted under `security/YYYY-MM-DD/authentication.log`.
+Complete security-event coverage, known-error diagnostic detail, job/projection logging,
+independent audit protection and every logging-failure scenario remain incomplete.
+
+An offline smoke/regression check uses synthetic credentials and no TCP/device work:
+
+```bash
+PYTHONPATH=src python -m pytest -q tests/test_backend_foundation.py
+```
+
+For an operator-controlled HTTPS proxy, check unauthenticated behavior without
+sending credentials:
+
+```bash
+curl --include https://backend.example.invalid/api/v1/devices
+```
+
+Expected: 401, correlation header and `AUTHENTICATION_REQUIRED`. Replace the example
+hostname with the test proxy. Full authenticated curl/PowerShell scenarios, saved
+resource models and release OpenAPI are pending same-Issue implementation.
+
+No device configuration, SSH, Teleport login, production credentials, Windows,
+first-install, reverse-proxy or live-device validation was performed by Codex.

@@ -1,56 +1,102 @@
 # OrbitFlow-Evo integrated backend development tracker
 
-**Status:** Owner-approved implementation **plan**, not completed implementation.  
-**Updated:** 2026-11-14.  
-**Plan:** [backend architecture](backend-api-architecture.md) | [one-PR coordination](backend-implementation-plan.md) | [external API consumer contract](../operations/api/README.md).
+**Updated:** 2026-11-14. **Status: implementation in progress; NOT release/merge ready.**
+The entire owner-approved [architecture](backend-api-architecture.md) and
+[plan](backend-implementation-plan.md) remain in scope. This checkpoint does not
+complete either delivery, any complete internal milestone, or the acceptance matrix.
 
 ## Current coordination snapshot
 
-- Previous development Issue: [#165](https://github.com/a4212crew/OrbitFlow-Evo/issues/165), **closed as not planned**, no Codex execution/PR from that issue. Closure is retained as GitHub audit history, not deletion.
-- Next task: after this **documentation-only PR is merged**, create the owner-authorized **replacement full-scope development Issue**, labeled `codex-task`. Record its number here in the **same Codex PR** once the controller starts work; **do not create another standalone doc PR solely to synchronize the number**.
-- Development method: **one active Codex Issue; one `codex/issue-<number>` branch/worktree; one implementation PR**, with all eight phases and six internal milestones. Controller may create the one PR before all features are implemented. Only the owner can authorize its final merge.
-- GitHub state and local controller/worktree state must be checked fresh before each start/resume; this static note is not a substitute for live inspection.
-- Pending validation from earlier workflows, including Issue #162 Linux/live/private-capture validation, remains pending unless separately confirmed by the owner. The new program must not claim it passed.
+- Active task: Issue **#170**, branch `codex/issue-170`, isolated worktree `issue-170`.
+- Starting HEAD inspected: `995ec5417cd108391e58a6c7b13c9fd29ad3e1f4`.
+  Implementation changes are uncommitted; Git/PR lifecycle belongs to the controller.
+- PR number, GitHub task state and Atlas-reviewed head have not been established
+  by this invocation. No commit/push/PR/label/merge action was taken.
+- Closed Issues #165/#167/#168/#169 are unimplemented predecessors, not evidence
+  of delivery. Their worktrees were not touched.
+- Host interpreter: `/home/maxlee/Projects/OrbitFlow-Evo/.venv/bin/python`.
+  All required imports succeeded. No venv creation, package install, package-index
+  probe or fresh-install validation was run. Tests use `PYTHONPATH=src` so the
+  host environment's main-checkout installation cannot mask this worktree.
+- The same Issue/branch/worktree and one controller-owned PR must carry every
+  remaining phase, with same-Issue `codex-revise` reviews. Do not merge this checkpoint.
 
-## Internal milestone progress (all are in scope of the ONE implementation PR)
+## Internal milestones — all remain in scope
 
-| Milestone | Technical scope | Current verified status | Required completion evidence |
-|---|---|---|---|
-| A | SQLite observed inventory, secure local API auth/RBAC, workbook target admin, initial live inventory jobs, API logs | **Not implemented** | Full flow tests + schema, audit and operator docs |
-| B | Interface/VLAN state projections P1–P5, saved endpoints, collection jobs, SSE | **Not implemented** | Scope/freshness/QinQ/EVC tests and API examples |
-| C | MAC, compliance, backup metadata and APIs | **Not implemented** | Scoped-MAC, compliance, safe protected-backup tests |
-| D | Persistent historical `r.db`, registry, replay, audited admin cleanup APIs | **Not implemented** | Recovery, retention, path safety and audit tests |
-| E | Guarded planning/manual/configuration execution HTTP APIs | **Not implemented** | Immutable-plan, approval/digest, save/Unknown tests; owner-live pending |
-| F | Linux deployment, storage/restart hardening, full OpenAPI scenarios, regressions | **Not implemented** | Full deterministic tests, deployment/manual validation matrix |
+| Milestone | Implemented evidence in this checkpoint | Outstanding requirements |
+|---|---|---|
+| A | Empty versioned SQLite/Alembic, opt-in inventory adapter, conservative identity, local first-admin bootstrap, hashed sessions, CSRF, initial RBAC, transactional audit, admin saved inventory and shared access logging | Make SQLite canonical without breaking historical IDs/plans/path APIs; workbook authority/admin atomic writes; groups/device scopes/users/password lifecycle; live inventory job vertical flow; harden auth/availability |
+| B | Library-only normalized interface/forwarding/VLAN projection with explicit success/completeness/scope, atomic receipt, overlap ordering and public `bridge_domain_id` | Durable producer envelopes/collection integration, saved typed HTTP resources, complete generation/freshness semantics, job/SSE, 1,500-device integration |
+| C | Not implemented | MAC/compliance/backup state, scope/policy/evidence keys, protected artifact/resource APIs |
+| D | Not implemented | Retain all new r.db including successful exports; registry, replay/checkpoints, eligible cleanup preview/recheck/journal/tombstones, protected dependencies |
+| E | Not implemented | Existing guarded planning/draft/approval/manual/predefined adapters; preserve backup/password/digest/save/Unknown gates; no replay |
+| F | Dependency constraints, initial schema snapshot/guide, local administration entry point and focused deterministic tests | Full released typed OpenAPI/consumer scenarios, Linux service/TLS, database backup/restore, restart/corruption/logging/concurrency/load/security hardening, owner validation |
 
-## Eight-phase cross-check (internal engineering checklist)
+## Eight-phase cross-check
 
-- [ ] 1 — SQLite schema, migrations and canonical inventory; no historical backfill
-- [ ] 2 — Verified device/feature/scope-safe inventory/interface/VLAN projection
-- [ ] 3 — MAC/compliance/backup projections; all new `r.db` retained, admin selective cleanup
-- [ ] 4 — FastAPI, secure bootstrap/authentication, RBAC, every-call logging, exception/audit diagnostics
-- [ ] 5 — Versioned resource, device group/target CRUD, state and input-draft APIs
-- [ ] 6 — Durable live jobs, SSE and restart recovery; no automatic API XLSX export
-- [ ] 7 — Protected configuration planning, approval, manual and predefined execution APIs
-- [ ] 8 — Deployment, complete GUI-agent consumer docs and end-to-end hardening/regressions
+- [ ] 1 — Partial: initial schema and opt-in store only; canonical inventory integration remains.
+- [ ] 2 — Partial: transactional library projection only; durable producer integration remains.
+- [ ] 3 — Unimplemented extended projections, permanent run registry/retention and cleanup.
+- [ ] 4 — Partial: auth/admin reads/audit/access foundation; full permission/security/logging contract remains.
+- [ ] 5 — Partial: admin saved inventory only; workbook/groups/drafts/other resources remain.
+- [ ] 6 — Unimplemented durable live jobs, SSE, recovery and explicit export.
+- [ ] 7 — Unimplemented guarded configuration HTTP adapters.
+- [ ] 8 — Partial dependency/docs work; full deploy/recovery/release hardening remains.
 
-**Completion definition:** no required capability or scenario silently omitted; full deterministic suite and relevant targeted tests pass; accurate OpenAPI and documented real examples; explicit limitations, operator Linux/Windows/live instructions; independent Atlas review, then **explicit owner merge authorization**. Synthetic tests cannot establish production/live validation.
+## Test evidence
 
-## Mandatory update after each controller/Atlas cycle
+- Initial required module import check: **passed** in supplied host `.venv`.
+- `PYTHONPATH=src python -m pytest -q tests/test_backend_foundation.py tests/test_device_inventory.py tests/test_logging.py`:
+  **53 passed in 13.21s**; 16 backend tests plus existing inventory/logging regressions.
+- Tests cover empty/independent SQLite, Alembic initialization/schema rejection,
+  concurrent inventory writers, physical identity/replacement/unresolved serial,
+  failure preservation, real resolver integration with synthetic runner, audit
+  rollback, auth/throttle/CSRF/revocation/RBAC, sanitized 401/403/404/422/500
+  correlation/access logs, normalized scope/empty/failure/idempotency/overlap
+  projection, domain IDs and exact foundation OpenAPI snapshot.
+- Full earlier-checkpoint `PYTHONPATH=src python -m pytest -q`: **3,902 passed,
+  25 failed in 1162.28s**. All reported failures are controller external-temp
+  safety rejection/cascades: inherited temp root is below `/tmp/.git`.
+  Rerunning the three affected controller test files with `TMPDIR=/tmp` produced
+  **60 passed, 25 failed** because `/tmp` itself has a Git marker. No controller
+  code/test or unrelated marker was changed. **The full gate has not passed.**
+  The 53-test final affected-code gate passes separately. Operator must provide
+  a permitted non-Git temp root and rerun the final full suite.
+- TestClient's host HTTPX/Starlette portal stalled in this restricted environment;
+  HTTP tests use HTTPX AsyncClient/ASGITransport without TCP or portal threads.
+  This is not a package-index or dependency-import blocker.
 
-Codex updates this file inside the **same implementation PR**, with no separate feature PRs:
+## Outstanding operator validations
 
-1. Current Issue, PR, branch, controller state, last reviewed head SHA.
-2. Per-milestone completion evidence and exact test commands/results, and failures/blocked items.
-3. Pending owner read-only/live validation, explicitly untested hardware/vendors.
-4. The **exact next operator/controller step** and expected result; if further work is needed it remains on the same Issue/PR using `codex-revise`.
-5. Any material deviation requiring owner architectural approval, before implementing the deviation.
+Fresh Linux/Windows installation from requirements is **pending owner validation**;
+commands are in the [foundation guide](../operations/api/backend-foundation.md).
+No clean install was attempted by Codex. This pending owner test does not prevent
+same-Issue implementation or deterministic review. Linux service/TLS, Windows,
+Teleport readiness, actual devices, private captures/spools and configuration
+operations are unvalidated. Existing Issue #162 owner validations remain pending.
+No GUI or production device operations were performed.
 
-Atlas checks this tracker in every PR review and ensures the next action is supplied in its user reply. No autonomous background progress is implied.
+## Exact next action
 
-## Next operator action (as of this documentation edit)
+Continue implementation on **Issue #170 / `codex/issue-170` / the same controller PR**.
+Before controller publication, the operator must rerun its full test gate using
+an external non-Git temp root. `/var/tmp` has no observed Git ancestor, but is
+outside this sandbox's writable roots; do not bypass sandbox permissions or
+remove `/tmp/.git`. On an operator host where `/var/tmp` is writable, use
+`TMPDIR=/var/tmp PYTHONPATH=src python -m pytest -q` from this worktree (then the
+normal controller lifecycle with that safe temp environment). This is a pending
+operator validation, not a passed gate.
 
-1. Review/merge the documentation-only PR (owner has pre-authorized its merge in the 2026-11-14 instruction).
-2. Have Atlas create and label the replacement full-scope GitHub development Issue **only after the documentation merge is verified**.
-3. On the Linux workstation, sync clean `main`, preview `python scripts/orchestration_v2/controller.py --dry-run`, then run `python scripts/orchestration_v2/controller.py`. Follow the newly created Issue number.
-4. If controller publishes the implementation PR early, do **not** merge; Atlas verifies scope and uses same-Issue revisions until all requirements and testing evidence are complete.
+The next source change must complete milestone A's actual vertical path: canonical
+inventory integration that preserves historical IDs/plans/public path compatibility,
+serialized/atomic/audited workbook target administration and a durable inventory
+refresh job using shared execution/transport with no automatic API Excel export.
+Then complete B–F and every unchecked phase above; do not replace this scope with
+foundation-only acceptance. Extend Alembic with new revisions rather than editing
+the initial revision after a deployed database exists.
+
+If the controller publishes this checkpoint, Atlas must mark Issue #170 with the
+remaining requirements and use its `codex-revise` flow to resume this exact branch
+and PR. Run the supplied controller only through its normal lifecycle; do not
+create another feature Issue/branch/PR. Atlas must audit the whole matrix and
+provide operator validations before asking the owner for final merge approval.

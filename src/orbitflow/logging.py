@@ -74,9 +74,11 @@ class SafeFormatter(logging.Formatter):
         }
         for key in ('run_id', 'row_id', 'stage_id', 'digest', 'interface', 'command', 'stage', 'elapsed_seconds', 'outcome',
                     'evidence_run_id', 'input_position', 'workflow', 'started_at', 'ended_at', 'status', 'completed_count',
-                    'device_family', 'template_id', 'command_index', 'command_category', 'device_wait_seconds', 'work_seconds'):
+                    'event', 'request_id', 'exception_id', 'job_id', 'actor_id', 'method', 'route', 'http_status',
+                    'result', 'duration_ms', 'error_code', 'device_family', 'template_id', 'command_index', 'command_category', 'device_wait_seconds', 'work_seconds'):
             if hasattr(record, key):
-                data[key] = _safe(getattr(record, key))
+                value = getattr(record, key)
+                data[key] = value if key in {'http_status', 'duration_ms'} and type(value) in {int, float} else _safe(value)
         if record.exc_info and record.exc_info[1]:
             diagnostics = []
             exc = record.exc_info[1]

@@ -1,6 +1,6 @@
 # Approved API logging, exception diagnostics and audit contract
 
-**Status:** Approved **target**; no FastAPI middleware or new HTTP endpoints are yet implemented.  
+**Status:** Approved **target**; Issue #170 now contains an unreleased access/exception/login logging foundation. The full job/projection/security/availability contract remains incomplete; see the [tracker](backend-development-tracker.md).
 **Parent:** [backend architecture](backend-api-architecture.md). **External developer:** [API contract](../operations/api/README.md).
 
 ## Existing implementation baseline
@@ -14,7 +14,7 @@ The target directories are, beneath the **configured root**:
 - `jobs/YYYY-MM-DD/jobs.log` — queue/execution/outcome/recovery/projection lifecycle.
 - Existing transport/inventory/reporting/configuration/compliance module paths remain intact.
 
-These proposed filenames are not presently created. Multiple API worker processes must not concurrently write into an unsafe shared rotating handler; initial single managed worker/scheduler or a safe cross-process logging mechanism is required.
+The unreleased Issue #170 foundation creates `api/access.log`, `api/exceptions.log` and `security/authentication.log` in the dated directories above; `jobs/jobs.log` remains unimplemented. Multiple API worker processes must not concurrently write into an unsafe shared rotating handler; initial single managed worker/scheduler or a safe cross-process logging mechanism is required.
 
 ## Structured access outcome
 

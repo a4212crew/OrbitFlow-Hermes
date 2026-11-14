@@ -1307,3 +1307,24 @@ Final unchanged-source Windows regression: **3,920 passed, no failures/skips**,
 including all 88/500/1,500 direct SQLite, legacy index and recovery-pipeline cases.
 Commands, fingerprint and memory evidence: [processing audit](operations/issue-162-processing-audit.md#final-revision-evidence--2026-11-01).
 Owner Linux/live/private-capture validation remains pending.
+
+
+## Issue #170 — unreleased backend foundation (2026-11-14)
+
+Explicit Alembic-initialized application SQLite, an opt-in physical inventory
+adapter, transactional normalized interface/forwarding/VLAN scope projection,
+and initial FastAPI authentication/admin saved-read endpoints are implemented
+in this worktree. They do not yet replace JSON canonical inventory or connect to
+collection producers. Existing spool cleanup/retention behavior is unchanged.
+Local bootstrap, hashed sessions, CSRF, atomic audit and shared sanitized HTTP
+logging have deterministic tests. This is not a complete Delivery 1/2 release;
+see the [tracker](architecture/backend-development-tracker.md) for remaining scope
+and the [foundation guide](operations/api/backend-foundation.md) for exact routes
+and commands. Owner first-install, service/TLS, Windows, Teleport and live-device
+validation remain pending; no package installation was attempted in the sandbox.
+
+Issue #170 checkpoint validation: 53 focused backend/inventory/logging tests pass.
+An earlier-checkpoint full run yielded 3,902 passed/25 failed, all reported
+failures in controller temporary-directory safety checks/cascades because
+`/tmp/.git` exists in this environment. No full-suite pass is claimed; the
+operator/controller must rerun with an authorized non-Git external temp root.

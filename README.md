@@ -891,3 +891,8 @@ Explicit offline recovery uses the selected historical evidence without connecti
 See the [fresh-collection audit and validation instructions](docs/operations/issue-162-processing-audit.md#fresh-collection-contract-revision-2026-10-31).
 
 Run evidence and offline recovery: [SQLite processing and timing](docs/user_manual/run-processing.md).
+
+Issue #170 backend work is in progress in this worktree. The unreleased
+[backend foundation](docs/operations/api/backend-foundation.md) provides explicit
+SQLite services and initial local auth HTTP routes; the integrated Deliveries 1/2
+remain incomplete. Existing CLI workflows retain their current storage behavior.

@@ -3,4 +3,6 @@
 from .resolver import DeviceInventoryError, DeviceInventoryResolver
 from .store import JsonInventoryStore
 
-__all__ = ["DeviceInventoryError", "DeviceInventoryResolver", "JsonInventoryStore"]
+from .sqlite_store import SqliteInventoryStore
+
+__all__ = ["DeviceInventoryError", "DeviceInventoryResolver", "JsonInventoryStore", "SqliteInventoryStore"]

@@ -15,7 +15,13 @@ from orbitflow.vendors.huawei.interfaces import extract_huawei_hostname
 from orbitflow.vendors.ubiquiti.identification import parse_edgeswitch_identity
 from orbitflow.vendors.ubiquiti.interfaces import extract_edgeswitch_hostname
 
-from .store import JsonInventoryStore
+class InventoryStore(Protocol):
+    """Persistence contract implemented by legacy JSON and explicit SQLite stores."""
+
+    def reconcile(self, observed: DeviceContext) -> tuple[DeviceContext, tuple[str, ...]]: ...
+    def record_failure(self, management_ip: str, attempted_at: datetime, error: str) -> None: ...
+    def contexts(self) -> tuple[DeviceContext, ...]: ...
+
 
 
 class DeviceInventoryError(Exception):
@@ -35,7 +41,7 @@ class DeviceInventoryResolver:
 
     _SUPPORTED = {"cisco_ios", "cisco_xe", "cisco_xr", "huawei_vrp", "ubiquiti_edgeswitch"}
 
-    def __init__(self, store: JsonInventoryStore, *, clock: Callable[[], datetime] | None = None,
+    def __init__(self, store: InventoryStore, *, clock: Callable[[], datetime] | None = None,
                  timeout: float = 10.0, runner_factory: Callable[[DeviceSession], _Runner] | None = None,
                  sanitize_fact: Callable[[str], str] | None = None) -> None:
         self.store = store
