@@ -1,5 +1,14 @@
 # OrbitFlow-Evo Documentation Index
 
+## Approved backend-only API architecture (2026-11-14; NOT YET IMPLEMENTED)
+
+- [Master backend architecture and persistent-state contract](architecture/backend-api-architecture.md) — approved target: FastAPI, SQLite latest-known state, permanently retained per-run SQLite, safe projection, backend-only boundary.
+- [Backend implementation and coordination plan](architecture/backend-implementation-plan.md) — approved Phases 1–8, concurrent Delivery 1/2 backend scope, focused sequential Codex Issue governance and acceptance.
+- [API logging and safe exception/audit contract](architecture/api-logging-contract.md) — request, exception, job, identity and audit correlation; no unsafe raw diagnostics.
+- [External GUI developer API consumer guide](operations/api/README.md) — proposed endpoint inventory, usage principles and clearly *illustrative* scenario responses. Routes are not yet implemented or integration-ready.
+
+**Status distinction:** This section documents an approved future architecture, not current executable HTTP APIs. Read [CURRENT_STATE](CURRENT_STATE.md) and source/tests for current behavior. The GUI is developed in a **separate** project.
+
 - [Confirmed Catalyst/EdgeSwitch execution](user_manual/configuration-execution.md): CLI, recovery and owner lab-validated C3750X/EdgeSwitch ordered template stages; C3850 and Linux validation remain pending.
 - [Execution and standalone APIs](operations/configuration-execution-api.md): prepare/confirm, collectors/parsers, verification and save.
 

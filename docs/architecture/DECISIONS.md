@@ -231,3 +231,13 @@ are not additive. Owner measures devices; deterministic correctness, safety and
 bounded-memory tests remain mandatory without speed thresholds. See the
 [processing guide](../user_manual/run-processing.md) and
 [audit ledger](../operations/issue-162-processing-audit.md).
+
+## 2026-11-14 — Approved backend-only API platform and latest network state (planning)
+
+**Decision:** OrbitFlow-Evo remains a backend-only Python/network engine. A separate GUI project consumes versioned FastAPI HTTP APIs; no WebGUI/frontend build is in this repository. The new canonical observed inventory and latest successful network state use one application SQLite DB, with `data/input/devices.xlsx` authoritative for device targets and credentials. New persistent observations start empty (no historical backfill). Existing per-run `r.db` files are retained by default, with reusable administrator-selected, audited safe cleanup; backups/approval artifacts remain separately protected.
+
+**Publication:** Shared normalized capability outcomes are projected after durable run collection, independent of XLSX export, with success-only, capability isolation, scope-aware replacement, idempotency and monotonic freshness. API-triggered collection does not auto-generate Excel; existing CLI/console output contracts are preserved. Stable identity uses verified vendor/serial, not hostname or IP alone. The persistent public forwarding-domain field is `bridge_domain_id`, mapped losslessly from generic normalized source identifiers.
+
+**API and security:** FastAPI, local authentication, backend RBAC and target scopes, durable jobs/SSE, explicit planning/execution gates, admin Teleport readiness without automated login, detailed sanitized access/exception/job/audit logs under existing dated module layout. Every published API must include supported OpenAPI, permissions, defaults, success/empty/partial/failure/recovery examples and external GUI developer documentation aligned to tests.
+
+**Governance/status:** Master plan approval authorizes **architecture documentation only**; no development Issue creation, application code change, PR merge or live device configuration is authorized. Implementation proceeds through owner-authorized sequential focused Codex Issues. This decision does not claim the backend API/persistent database exists today. See [backend architecture](backend-api-architecture.md), [implementation plan](backend-implementation-plan.md), [logging](api-logging-contract.md), and [external consumer guide](../operations/api/README.md).

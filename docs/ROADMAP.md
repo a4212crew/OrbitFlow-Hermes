@@ -2,6 +2,11 @@
 
 This file contains future ideas and is not a permanent instruction set.
 
+## Owner-approved backend API and persistence program — 2026-11-14 (planning only)
+
+OrbitFlow-Evo is strictly backend only; independent GUI projects consume its future versioned HTTP API. The owner has approved the master technical architecture, **not any Codex development Issue, code implementation or PR merge**. Deliveries 1 and 2 progress as integrated backend feature slices: canonical SQLite observed inventory and latest network state; per-run direct SQLite history retained by default; admin-selective cleanup; FastAPI/auth/RBAC; resource, job/SSE and protected configuration APIs; mandatory safe correlated access/exception/job/audit logs; comprehensive OpenAPI and scenario guides for external GUI agents. Keep `devices.xlsx` authoritative for targets/credentials, preserve existing CLI/report/export/transport/configuration gates, and make API live jobs skip automatic Excel output. Follow one active Codex Issue at a time and explicit owner Issue/merge approval. See [approved architecture](architecture/backend-api-architecture.md), [implementation plan](architecture/backend-implementation-plan.md), [logging contract](architecture/api-logging-contract.md) and [API consumer guide](operations/api/README.md). Current `main` does **not** implement this new HTTP platform.
+
+
 Issue #154 implements lab-first ME3600X/ASR920 confirmed execution for Templates
 9–13, including complete EVC recreation, fresh safety checks and independent
 verification. Existing CLI/API/console and recoverable reporting are reused.
