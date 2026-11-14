@@ -6,6 +6,7 @@ approved backend program; jobs/configuration routes must not be inferred.
 import hmac
 import time
 from uuid import uuid4
+from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -39,9 +40,27 @@ class RefreshRequest(BaseModel):
     management_ips: list[str] = Field(min_length=1, max_length=1500)
 
 
+class TargetList(BaseModel):
+    items: list[str]
+
+
+class JobOutcome(BaseModel):
+    position: int
+    management_ip: str
+    status: Literal['refreshed', 'failed']
+    stage: str
+    error_category: Literal['device_failure'] | None
+    attempted_at: str
+
+
 class InventoryJob(BaseModel):
     job_id: str
-    state: str
+    state: Literal['queued', 'running', 'completed', 'partial', 'failed', 'interrupted']
+    run_path: str | None
+    error_category: Literal['refresh_failed'] | None
+    outcomes: list[JobOutcome]
+    succeeded: int
+    failed: int
 
 
 class Identity(BaseModel):
@@ -216,7 +235,7 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True, workbo
         from orbitflow.inventory.store import _serialize
         return {'items': [_serialize(context) for context in SqliteInventoryStore(database).contexts()]}
 
-    @app.get('/api/v1/targets')
+    @app.get('/api/v1/targets', response_model=TargetList)
     async def targets(request: Request):
         authorize(request, admin=True)
         from .workbook import WorkbookTargets
@@ -225,14 +244,17 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True, workbo
         except (ValueError, OSError):
             raise APIError(503, 'WORKBOOK_UNAVAILABLE', 'Target workbook requires operator review.')
 
-    @app.put('/api/v1/targets/{management_ip}', status_code=204)
+    @app.put('/api/v1/targets/{management_ip}', status_code=204,
+             responses={409: {'model': ErrorEnvelope, 'description': 'Publication outcome unknown; reconcile before resubmitting credentials'}})
     async def update_target(management_ip: str, body: TargetUpdate, request: Request):
         actor = authorize(request, admin=True)
-        from .workbook import WorkbookTargets
+        from .workbook import WorkbookTargets, PublicationUnknown
         try:
             WorkbookTargets(database, workbook).put(actor[0], management_ip,
                 body.username.get_secret_value(), body.password.get_secret_value(),
                 body.secret.get_secret_value() if body.secret is not None else None)
+        except PublicationUnknown:
+            raise APIError(409, 'PUBLICATION_UNKNOWN', 'Reconciliation required: read targets and request operator journal review before resubmitting credentials.')
         except (ValueError, OSError):
             raise APIError(422, 'INVALID_TARGET', 'Target update failed; review workbook and audit status.')
         from fastapi import Response

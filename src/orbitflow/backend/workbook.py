@@ -43,6 +43,10 @@ def workbook_lock(path):
                 fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+class PublicationUnknown(ValueError):
+    """Workbook may be published; reconcile the durable journal before retrying."""
+
+
 class WorkbookTargets:
     def __init__(self, database, path):
         self.database, self.path = database, Path(path)
@@ -54,7 +58,7 @@ class WorkbookTargets:
             current = sha256(self.path.read_bytes()).hexdigest()
             for operation_id, before, after in pending:
                 if current not in {before, after}:
-                    raise ValueError('Workbook publication needs operator reconciliation')
+                    raise PublicationUnknown('Workbook publication needs operator reconciliation')
                 state = 'completed' if current == after else 'aborted'
                 connection.exec_driver_sql('UPDATE workbook_operations SET state=? WHERE operation_id=?', (state, operation_id))
                 audit(connection, 'recovery', 'target_workbook_recovered', operation_id, state)
@@ -90,6 +94,7 @@ class WorkbookTargets:
             before = sha256(self.path.read_bytes()).hexdigest()
             book = load_workbook(self.path)
             temporary = None
+            replaced = False
             try:
                 sheet = book.active
                 headers = {str(cell.value).strip().casefold(): cell.column for cell in sheet[1] if cell.value is not None}
@@ -122,6 +127,7 @@ class WorkbookTargets:
                 if sha256(self.path.read_bytes()).hexdigest() != before:
                     raise ValueError('Workbook changed outside administration lock')
                 os.replace(temporary, self.path)
+                replaced = True
                 if os.name != 'nt':
                     fd = os.open(self.path.parent, os.O_RDONLY)
                     try:
@@ -131,6 +137,10 @@ class WorkbookTargets:
                 with self.database.transaction() as connection:
                     connection.exec_driver_sql("UPDATE workbook_operations SET state='completed' WHERE operation_id=?", (operation_id,))
                     audit(connection, actor_id, 'target_workbook_published', operation_id)
+            except Exception as exc:
+                if replaced:
+                    raise PublicationUnknown('Workbook publication requires reconciliation') from exc
+                raise
             finally:
                 book.close()
                 if temporary is not None:

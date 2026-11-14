@@ -1402,3 +1402,14 @@ Final unchanged-source affected-workflow validation for this workbook/job revisi
 Linux host Python 3.14.4 supplied venv and `PYTHONPATH=src`. Focused gate:
 **105 passed in 21.22s**. These are offline synthetic results; the entire
 repository/controller gate for this revision remains pending.
+
+
+Issue #170 iteration-5 publication is `c560828166dc2062217185c37d5cae481ac55999`;
+Atlas reports a passing controller full gate (count/runtime not supplied).
+The subsequent partial revision adds Alembic 0005 durable per-device job outcomes,
+partial-success status, safe categories/counts and run provenance registered before
+collection. Outcome projections persist as devices finish. Typed target GET and
+job OpenAPI models are present. Workbook errors after publication return explicit
+409 PUBLICATION_UNKNOWN for reconciliation. Managed deployed worker/readiness,
+SSE/cancellation, canonical CLI defaults, CRUD/scopes and remaining A–F work are
+still incomplete. No service/live/Windows/fresh-install validation is inferred.

@@ -617,3 +617,29 @@ def test_resolver_rejects_superseded_context_before_capability_use(database, kin
         failures = connection.exec_driver_sql(
             "SELECT count(*) FROM inventory_attempts WHERE status='failed'").scalar_one()
         assert failures == (1 if kind == 'newer_failure' else 0)
+
+
+def test_job_outcome_migration_preserves_existing_queue(tmp_path):
+    from pathlib import Path
+    from alembic import command
+    from alembic.config import Config
+    from orbitflow.backend import database as module
+    from orbitflow.backend.jobs import InventoryJobs
+    db = ApplicationDatabase(tmp_path / 'upgrade.db')
+    try:
+        with db.transaction() as connection:
+            config = Config()
+            config.set_main_option('script_location', str(Path(module.__file__).parent / 'migrations'))
+            config.attributes['connection'] = connection
+            command.upgrade(config, '0004_workbook')
+            connection.exec_driver_sql('INSERT INTO inventory_jobs VALUES (?, ?, ?, ?, ?, ?)',
+                ('historical', 'admin', '["192.0.2.1"]', 'interrupted', '/retained/run', '2026-11-14'))
+        db.initialize()
+        result = InventoryJobs(db, tmp_path / 'absent.xlsx').get('historical')
+        assert result['state'] == 'interrupted'
+        assert result['run_path'] == '/retained/run'
+        assert result['outcomes'] == [] and result['error_category'] is None
+        db.initialize()
+        assert InventoryJobs(db, tmp_path / 'absent.xlsx').get('historical') == result
+    finally:
+        db.close()

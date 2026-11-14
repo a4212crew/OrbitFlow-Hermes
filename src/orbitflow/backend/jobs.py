@@ -30,15 +30,23 @@ class InventoryJobs:
             raise ValueError('Select unique authorized workbook targets')
         job_id = str(uuid4())
         with self.database.transaction() as connection:
-            connection.exec_driver_sql('INSERT INTO inventory_jobs VALUES (?, ?, ?, ?, NULL, ?)',
+            connection.exec_driver_sql('INSERT INTO inventory_jobs (job_id, actor_id, targets, state, run_path, created_at) VALUES (?, ?, ?, ?, NULL, ?)',
                 (job_id, actor_id, json.dumps(requested), 'queued', datetime.now(timezone.utc).isoformat()))
             audit(connection, actor_id, 'inventory_refresh_queued', job_id)
         return job_id
 
     def get(self, job_id):
         with self.database.engine.connect() as connection:
-            row = connection.exec_driver_sql('SELECT job_id, state FROM inventory_jobs WHERE job_id=?', (job_id,)).first()
-        return dict(row._mapping) if row else None
+            row = connection.exec_driver_sql('SELECT job_id, state, run_path, error_category FROM inventory_jobs WHERE job_id=?', (job_id,)).first()
+        if row is None:
+            return None
+        result = dict(row._mapping)
+        with self.database.engine.connect() as connection:
+            result['outcomes'] = [dict(item._mapping) for item in connection.exec_driver_sql(
+                'SELECT position, management_ip, status, stage, error_category, attempted_at FROM inventory_job_outcomes WHERE job_id=? ORDER BY position', (job_id,))]
+        result['succeeded'] = sum(item['status'] == 'refreshed' for item in result['outcomes'])
+        result['failed'] = len(result['outcomes']) - result['succeeded']
+        return result
 
     def recover(self):
         """At exclusive worker startup mark previously claimed jobs interrupted."""
@@ -52,7 +60,7 @@ class InventoryJobs:
         """Claim one queued job; use shared workers and transport, without Excel export.
 
         Caller owns the single worker lifecycle and readiness gating. Failures
-        contain no arbitrary exception text. Per-target outcomes live in r.db.
+        contain no arbitrary exception text. Per-target outcomes are retained in r.db and projected as they finish.
         """
         with self.database.transaction() as connection:
             row = connection.exec_driver_sql("SELECT job_id, targets FROM inventory_jobs WHERE state='queued' ORDER BY created_at, job_id LIMIT 1").first()
@@ -61,7 +69,19 @@ class InventoryJobs:
             job_id, targets = row
             connection.exec_driver_sql("UPDATE inventory_jobs SET state='running' WHERE job_id=?", (job_id,))
             audit(connection, 'worker', 'inventory_refresh_started', job_id)
-        state, path = 'failed', None
+        state, path, category = 'failed', None, None
+        def retain(spool_path):
+            nonlocal path
+            path = spool_path
+            with self.database.transaction() as connection:
+                connection.exec_driver_sql('UPDATE inventory_jobs SET run_path=? WHERE job_id=?', (str(path), job_id))
+        def record_attempt(attempt):
+            position, address, _, status, stage, _, attempted_at, _ = attempt
+            # Public categories are fixed; arbitrary exception class/text stays private.
+            safe_category = 'device_failure' if status == 'failed' else None
+            with self.database.transaction() as connection:
+                connection.exec_driver_sql('INSERT INTO inventory_job_outcomes VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    (job_id, position, address, status, stage, safe_category, str(attempted_at)))
         try:
             requested = json.loads(targets)
             from .workbook import WorkbookTargets
@@ -71,13 +91,17 @@ class InventoryJobs:
             path = refresh_inventory_from_excel(self.workbook, transport_config,
                 inventory_path=self.database.path, export_path=self.database.path.parent / 'unused-export.xlsx',
                 inventory_store=SqliteInventoryStore(self.database), export=False,
-                target_addresses=requested,
+                target_addresses=requested, on_spool_created=retain, on_attempt=record_attempt,
                 spool_root=self.run_root, log_root=self.log_root, execution_config=execution_config)
-            state = 'completed'
+            result = self.get(job_id)
+            failed, succeeded = result['failed'], result['succeeded']
+            if failed + succeeded != len(requested):
+                raise ValueError('Incomplete recorded outcomes')
+            state = 'partial' if failed and succeeded else ('failed' if failed else 'completed')
         except Exception:
-            state = 'failed'
+            state, category = 'failed', 'refresh_failed'
         with self.database.transaction() as connection:
-            connection.exec_driver_sql('UPDATE inventory_jobs SET state=?, run_path=? WHERE job_id=?',
-                                       (state, str(path) if path else None, job_id))
+            connection.exec_driver_sql('UPDATE inventory_jobs SET state=?, run_path=?, error_category=? WHERE job_id=?',
+                                       (state, str(path) if path else None, category, job_id))
             audit(connection, 'worker', 'inventory_refresh_finished', job_id, state)
         return self.get(job_id)

@@ -49,6 +49,8 @@ def refresh_inventory_from_excel(
     target_addresses=None,
     inventory_store=None,
     export=True,
+    on_spool_created=None,
+    on_attempt=None,
 ) -> Path:
     """Refresh only input targets, then export all latest-known stable facts.
 
@@ -62,6 +64,9 @@ def refresh_inventory_from_excel(
 
     inventory_store optionally supplies the canonical application store. With
     export=False no workbook is generated and the retained run path is returned.
+    on_spool_created optionally receives the run path before collection.
+    on_attempt optionally receives each sanitized ATTEMPT_COLUMNS tuple after its
+    spool append. Callback failures propagate and retain the run for inspection.
     Inventory transactions are thread-safe within this process. Export paths
     must have one writer. No live interface or VLAN capabilities are invoked.
     """
@@ -98,6 +103,8 @@ def refresh_inventory_from_excel(
     store.contexts()
     spool = ResultSpool.create(spool_root or destination.parent / "runs",
                                "inventory_refresh", len(targets), clean=clean)
+    if on_spool_created is not None:
+        on_spool_created(spool.path)
     with module_logger("inventory", "inventory_refresh", log_root=log_root) as (logger, _):
         logger.info("Inventory refresh started")
         def collect(item):
@@ -157,6 +164,8 @@ def refresh_inventory_from_excel(
                 payload = outcome.value
             spool.append(outcome, payload=payload, target=target["management_ip"],
                          failed=payload[1][3] == "failed")
+            if on_attempt is not None:
+                on_attempt(payload[1])
 
         logger.info(f"Inventory run spool: {clean(str(spool.path))}")
         with spool.collection():

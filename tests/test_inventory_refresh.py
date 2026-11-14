@@ -576,9 +576,13 @@ def test_durable_api_inventory_job_to_saved_sqlite(tmp_path, monkeypatch):
             job_id = queued.json()['job_id']
             assert connected == []
             assert (await client.get('/api/v1/devices')).json() == {'items': []}
-            assert jobs.run_next(CONFIG, execution_config=ExecutionConfig(2, 0)) == {'job_id': job_id, 'state': 'completed'}
+            result = jobs.run_next(CONFIG, execution_config=ExecutionConfig(2, 0))
+            assert result['state'] == 'partial'
+            assert result['succeeded'] == result['failed'] == 1
+            assert [item['status'] for item in result['outcomes']] == ['refreshed', 'failed']
+            assert result['outcomes'][1]['error_category'] == 'device_failure'
             assert jobs.run_next(CONFIG) is None
-            assert (await client.get('/api/v1/inventory-refresh-jobs/' + job_id)).json()['state'] == 'completed'
+            assert (await client.get('/api/v1/inventory-refresh-jobs/' + job_id)).json()['state'] == 'partial'
             devices = (await client.get('/api/v1/devices')).json()['items']
             assert len(devices) == 1 and devices[0]['serial_number'] == 'SERIAL1'
             prior = list(connected)
@@ -666,7 +670,7 @@ def test_workbook_post_replace_audit_failure_recovers_without_rewrite(tmp_path, 
         return original(connection, actor, action, resource, result)
     monkeypatch.setattr(module, 'audit', failed)
     try:
-        with pytest.raises(OSError):
+        with pytest.raises(module.PublicationUnknown):
             service.put('admin', '192.0.2.2', 'test-login', 'test-password')
         contents = source.read_bytes()
         monkeypatch.setattr(module, 'audit', original)
@@ -714,5 +718,70 @@ def test_inventory_queue_audit_failure_rolls_back_acceptance(tmp_path, monkeypat
             module.InventoryJobs(db, source).submit('admin', ['192.0.2.1'])
         with db.engine.connect() as connection:
             assert connection.exec_driver_sql('SELECT count(*) FROM inventory_jobs').scalar_one() == 0
+    finally:
+        db.close()
+
+
+def test_job_failure_retains_registered_spool(tmp_path, monkeypatch):
+    from orbitflow.backend.database import ApplicationDatabase
+    from orbitflow.backend.jobs import InventoryJobs
+    from orbitflow.backend import jobs as module
+    source = input_file(tmp_path, [target('192.0.2.1')])
+    db = ApplicationDatabase(tmp_path / 'app.db')
+    db.initialize()
+    jobs = InventoryJobs(db, source)
+    path = tmp_path / 'runs' / 'retained'
+    def fail(*args, on_spool_created, on_attempt, **kwargs):
+        path.mkdir(parents=True)
+        on_spool_created(path)
+        on_attempt((1, '192.0.2.1', (), 'refreshed', 'complete', '', '2026-11-14T00:00:00+00:00', ()))
+        progress = jobs.get(job_id)
+        assert progress['state'] == 'running' and progress['succeeded'] == 1
+        raise OSError('secret-bearing diagnostic must not persist')
+    monkeypatch.setattr(module, 'refresh_inventory_from_excel', fail)
+    try:
+        job_id = jobs.submit('admin', ['192.0.2.1'])
+        result = jobs.run_next(CONFIG)
+        assert result['job_id'] == job_id
+        assert result['state'] == 'failed'
+        assert result['run_path'] == str(path)
+        assert result['error_category'] == 'refresh_failed'
+        assert result['succeeded'] == 1 and result['failed'] == 0
+        assert 'secret-bearing' not in str(result)
+        assert jobs.get(job_id) == result
+    finally:
+        db.close()
+
+
+def test_http_workbook_publication_unknown_is_distinct(tmp_path, monkeypatch):
+    import asyncio
+    import httpx
+    from orbitflow.backend.api import create_app
+    from orbitflow.backend.database import ApplicationDatabase
+    from orbitflow.backend.security import bootstrap
+    from orbitflow.backend import workbook as module
+    source = input_file(tmp_path, [target('192.0.2.1')])
+    db = ApplicationDatabase(tmp_path / 'app.db')
+    db.initialize()
+    bootstrap(db, 'admin', 'test-only-password')
+    original = module.audit
+    def fail(connection, actor, action, resource, result='success'):
+        if action == 'target_workbook_published':
+            raise OSError('private diagnostic')
+        return original(connection, actor, action, resource, result)
+    monkeypatch.setattr(module, 'audit', fail)
+    app = create_app(db, workbook=source, log_root=tmp_path / 'logs', secure_cookies=False)
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            login = await client.post('/api/v1/auth/login', json={'username': 'admin', 'password': 'test-only-password'})
+            response = await client.put('/api/v1/targets/192.0.2.2',
+                headers={'X-CSRF-Token': login.json()['csrf_token']},
+                json={'username': 'test-login', 'password': 'test-password'})
+            assert response.status_code == 409
+            assert response.json()['error']['code'] == 'PUBLICATION_UNKNOWN'
+            assert 'private diagnostic' not in response.text
+            assert (await client.get('/api/v1/targets')).json()['items'] == ['192.0.2.1', '192.0.2.2']
+    try:
+        asyncio.run(scenario())
     finally:
         db.close()

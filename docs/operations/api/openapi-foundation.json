@@ -327,7 +327,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TargetList"
+                }
               }
             }
           },
@@ -482,6 +484,16 @@
               }
             },
             "description": "Service Unavailable"
+          },
+          "409": {
+            "description": "Publication outcome unknown; reconcile before resubmitting credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -1473,15 +1485,116 @@
           },
           "state": {
             "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "partial",
+              "failed",
+              "interrupted"
+            ],
             "title": "State"
+          },
+          "run_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Path"
+          },
+          "error_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "refresh_failed"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Category"
+          },
+          "outcomes": {
+            "items": {
+              "$ref": "#/components/schemas/JobOutcome"
+            },
+            "type": "array",
+            "title": "Outcomes"
+          },
+          "succeeded": {
+            "type": "integer",
+            "title": "Succeeded"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
           }
         },
         "type": "object",
         "required": [
           "job_id",
-          "state"
+          "state",
+          "run_path",
+          "error_category",
+          "outcomes",
+          "succeeded",
+          "failed"
         ],
         "title": "InventoryJob"
+      },
+      "JobOutcome": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "management_ip": {
+            "type": "string",
+            "title": "Management Ip"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "refreshed",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "stage": {
+            "type": "string",
+            "title": "Stage"
+          },
+          "error_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "device_failure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Category"
+          },
+          "attempted_at": {
+            "type": "string",
+            "title": "Attempted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "management_ip",
+          "status",
+          "stage",
+          "error_category",
+          "attempted_at"
+        ],
+        "title": "JobOutcome"
       },
       "Login": {
         "properties": {
@@ -2105,6 +2218,22 @@
           "bridge_domain_id"
         ],
         "title": "SavedVlanObject"
+      },
+      "TargetList": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "TargetList"
       },
       "TargetUpdate": {
         "properties": {

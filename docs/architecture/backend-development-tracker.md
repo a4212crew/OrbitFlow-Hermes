@@ -8,11 +8,11 @@ complete either delivery, any complete internal milestone, or the acceptance mat
 ## Current coordination snapshot
 
 - Active task: Issue **#170**, branch `codex/issue-170`, isolated worktree `issue-170`.
-- Atlas iteration-4 reviewed published head: `8232ea7f201de829cc3eaee876ed777adb526071`.
-  Its committed-return/supersession fix is published. The supplied review reports
-  a passing controller full deterministic suite for that head; exact count,
-  runtime and environment were not supplied and no independent Actions artifacts
-  were reported. Only this subsequent workbook/job revision is uncommitted.
+- Atlas iteration-5 reviewed published head: `c560828166dc2062217185c37d5cae481ac55999`.
+  Workbook/job integration is published. The supplied review reports a passing
+  controller full deterministic gate for that head; exact count/runtime and
+  independent check-run artifacts were not supplied. Changes following that
+  review are this uncommitted revision, not a completed delivery.
 - Existing controller-managed PR: **#171**, as identified by the supplied Atlas
   review. This revision preserves that PR and Issue #170. No GitHub state was
   independently queried and no commit/push/PR/label/merge action was taken.
@@ -29,7 +29,7 @@ complete either delivery, any complete internal milestone, or the acceptance mat
 
 | Milestone | Implemented evidence in this checkpoint | Outstanding requirements |
 |---|---|---|
-| A | Empty versioned SQLite/Alembic, opt-in inventory adapter, serial-discovery enrichment, explicit current address ownership and sanitized attempt history, local first-admin bootstrap, hashed sessions, CSRF, initial RBAC, transactional audit, admin saved inventory and shared access logging with pre-dispatch availability check and preserved post-commit outcomes | Make SQLite canonical without breaking historical IDs/plans/path APIs; canonical workbook-to-observation integration/defaults; target deletion/creation of empty workbooks; groups/device scopes/users/password lifecycle; managed worker/readiness lifecycle, per-device HTTP outcomes; harden auth/availability |
+| A | Empty versioned SQLite/Alembic, opt-in inventory adapter, serial-discovery enrichment, explicit current address ownership and sanitized attempt history, local first-admin bootstrap, hashed sessions, CSRF, initial RBAC, transactional audit, admin saved inventory and shared access logging with pre-dispatch availability check and preserved post-commit outcomes | Make SQLite canonical without breaking historical IDs/plans/path APIs; canonical workbook-to-observation integration/defaults; target deletion/creation of empty workbooks; groups/device scopes/users/password lifecycle; managed worker/readiness lifecycle, managed progress/SSE and cancellation; harden auth/availability |
 | B | Library-only normalized interface/forwarding/VLAN projection with explicit success/completeness/scope, atomic receipt, overlap ordering and public `bridge_domain_id`; typed admin-only saved device/interface/forwarding/VLAN-object HTTP reads | Durable producer envelopes/collection integration, complete generation/freshness semantics, job/SSE, 1,500-device integration |
 | C | Not implemented | MAC/compliance/backup state, scope/policy/evidence keys, protected artifact/resource APIs |
 | D | Not implemented | Retain all new r.db including successful exports; registry, replay/checkpoints, eligible cleanup preview/recheck/journal/tombstones, protected dependencies |
@@ -43,7 +43,7 @@ complete either delivery, any complete internal milestone, or the acceptance mat
 - [ ] 3 — Unimplemented extended projections, permanent run registry/retention and cleanup.
 - [ ] 4 — Partial: auth/admin reads/audit/access foundation; full permission/security/logging contract remains.
 - [ ] 5 — Partial: admin saved inventory/detail/interfaces/forwarding/VLAN objects and workbook target read/upsert; full CRUD/groups/drafts/MAC/compliance/backups remain.
-- [ ] 6 — Partial durable inventory queue/internal worker and interrupted-claim reconciliation; managed lifecycle/readiness, SSE, per-device HTTP outcomes and explicit export remain.
+- [ ] 6 — Partial durable inventory queue/internal worker and interrupted-claim reconciliation; managed lifecycle/readiness, SSE, cancellation and explicit export remain.
 - [ ] 7 — Unimplemented guarded configuration HTTP adapters.
 - [ ] 8 — Partial dependency/docs work; full deploy/recovery/release hardening remains.
 
@@ -179,14 +179,13 @@ Finish canonical SQLite defaults in inventory refresh/reporting while preserving
 explicit legacy JSON paths, historical IDs and approved plan behavior. Complete
 workbook CRUD and users/groups/device scopes. Wrap the new internal durable
 inventory worker in an exclusive managed lifecycle with safe Teleport readiness,
-per-device HTTP outcomes and restart tests. Then complete B–F and every unchecked
+SSE/cancellation and restart tests. Then complete B–F and every unchecked
 phase. Do not accept this partial revision as Delivery 1/2 completion.
 
 The controller must run the final full deterministic suite in its permitted
 external non-Git temp environment and record exact count/runtime/environment.
 Do not remove Git markers or weaken orchestration safety checks. The supplied
-iteration-4 controller pass validates the published starting head, not these
-later source changes. Atlas must continue the same-Issue `codex-revise` flow;
+iteration-5 controller pass validates c560828, not these later source changes. Atlas must continue the same-Issue `codex-revise` flow;
 no new Issue, branch, PR or merge is authorized.
 
 ## Subsequent workbook/job revision (2026-11-14, implementation partial)
@@ -219,7 +218,7 @@ Python 3.14.4, Linux, `PYTHONPATH=src`, no installs/network/live devices):
   mandatory-audit tests and final workbook bounds/HTTP-upsert assertions are
   covered by the focused gate; the broad run began before those edits, so it is
   not represented as an unchanged-final-tree full gate.
-- `git diff --check` passes. Full final-tree controller pytest remains pending.
+- `git diff --check` passes. At that worker checkpoint the full controller gate was pending; Atlas iteration 5 subsequently reports it passed for c560828 (no count/runtime supplied).
 - No independent Actions artifact, fresh-install, Windows locking, Teleport,
   deployment or device validation is claimed.
 
@@ -227,5 +226,37 @@ Final unchanged-source affected-workflow gate: **1,320 passed in 175.61s (2:55)*
 using the thirteen-file `-m 'not scale'` command above. This includes the final
 HTTP workbook assertions, credential bounds and both mandatory-audit rollback
 tests. Source/tests did not change during this run. This is an affected-workflow
-gate, not the entire repository suite; the final full controller gate remains
-pending. Updated documentation local link targets and `git diff --check` pass.
+gate, not the entire repository suite; the subsequent Atlas iteration-5 review reports a controller pass for c560828; exact count/runtime were not supplied. Updated documentation local link targets and `git diff --check` pass.
+
+
+## Iteration-5 review response (2026-11-14, partial implementation)
+
+Alembic 0005 adds durable per-device outcome projections and `partial` batch state.
+Job GET/POST now include typed outcomes, success/failure counts, run provenance
+and fixed safe error categories. Outcomes are committed as shared-runner results
+finish; spool provenance commits before collection, retaining discoverable evidence
+if later processing fails. A batch with failures cannot report all-success completed.
+Workbook errors after replacement return 409 `PUBLICATION_UNKNOWN`, requiring
+read-back/journal reconciliation rather than blind credential-write retry. Target
+GET now has a typed response; actual OpenAPI is regenerated.
+
+Historical worker evidence for published iteration 5 remains **105 focused** and
+**1,320 affected** tests, distinct from its controller-reported passing full gate.
+This revision's test evidence is recorded below. No fresh-install, deployment,
+Windows, Teleport or device validation occurred.
+
+Exact next action remains a same-Issue revision: implement exclusive deployed
+worker ownership/lifecycle/readiness, bounded queue and SSE/cancellation/recovery;
+complete canonical CLI compatibility and target CRUD/scopes before B–F. These
+review fixes do not finish Milestone A or either delivery. All unchecked phases
+and owner validations above remain open; no release/merge readiness is claimed.
+
+Current revision validation: final focused host gate **108 passed in 22.14s**
+(`test_inventory_refresh`, `test_backend_foundation`, `test_device_inventory`,
+`test_logging`). The thirteen-file affected-workflow `-m 'not scale'` gate passed
+**1,322 tests in 160.30s**; it began before the final enum/409 schema refinements
+and additional migration regression. Those final edits are covered by the focused
+gate; the broader result is not described as an unchanged-final-tree gate.
+`git diff --check` and affected Markdown local file targets pass. Controller's
+full final-source gate remains pending. All tests were offline/synthetic with the
+supplied host virtualenv and `PYTHONPATH=src`.

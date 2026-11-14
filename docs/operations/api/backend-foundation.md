@@ -277,7 +277,11 @@ Backend writes use a cross-process advisory lock, private same-directory staging
 file synchronization, atomic replacement and a credential-free SQLite hash journal.
 Durable audited intent precedes replacement; completion audit follows it. These
 are separate filesystem/database commits. A lost completion audit can mean the
-workbook was changed despite an error response. The next locked administration
+workbook was changed despite an error response. After replacement, failures
+return HTTP 409 `PUBLICATION_UNKNOWN`; do not blindly retry a credential change.
+Perform an authenticated GET targets to trigger hash reconciliation, then have
+an administrator inspect the protected journal/audit before another write.
+GET deliberately returns only addresses; it does not confirm credential values. The next locked administration
 read/write reconciles the pending intent by content hash without rewriting the
 workbook. An unexpected external edit fails closed for operator review. Manual
 editors must not edit concurrently; they do not participate in the advisory lock.
@@ -285,31 +289,40 @@ Deletion, empty-workbook creation and user/device scopes remain unimplemented.
 
 `POST /api/v1/inventory-refresh-jobs` requires admin + CSRF and JSON
 `{"management_ips":["192.0.2.1"]}` (1–1500 unique current workbook IPs).
-It returns 202 `{"job_id":"<uuid>","state":"queued"}`; it performs no network
+It returns 202 with a typed job resource (including `job_id` and `state="queued"`); it performs no network
 work in the HTTP request. `GET /api/v1/inventory-refresh-jobs/{job_id}` returns
-that saved ID/state, or 404 `JOB_NOT_FOUND`. Invalid target selection returns
-422 `INVALID_TARGETS`; no credentials enter the queue. Workbook availability
-errors use sanitized responses. Queue completion means the target batch finished;
-individual failures remain in retained run evidence and do not imply every
-requested device succeeded. Queue states: queued, running, completed, failed,
-interrupted. Saved GETs never invoke transport.
+a typed saved resource, or 404 `JOB_NOT_FOUND`. Fields include `job_id`, `state`,
+`run_path` (admin-only run provenance, nullable before spool creation), fixed
+`error_category` (nullable), `succeeded`, `failed`, and ordered `outcomes`.
+Each outcome has input `position`, `management_ip`, `status`, `stage`,
+`error_category` and `attempted_at`. Device errors use `device_failure`; orchestration
+failure uses `refresh_failed`, without arbitrary exception text. Outcome rows commit
+as devices finish and are available through polling even while state is running.
+A mixed batch finishes `partial`; all failed is `failed`; all successful is
+`completed`. A run-level failure can coexist with successful device outcomes.
+The run path is registered before collection and retained on later failure.
+Queue states: queued, running, completed, partial, failed, interrupted.
+Pre-0005 jobs preserve their original state and run path; their outcomes are not
+backfilled. Empty outcomes for those historical jobs do not establish success.
+422 `INVALID_TARGETS` rejects invalid selection; no credentials enter the queue.
+Saved GETs never invoke transport.
 
 Worker integration currently uses the internal Python service
 `InventoryJobs(database, workbook, run_root=..., log_root=...).run_next(transport_config,
 execution_config=None)`. One managed caller claims a queued job transactionally,
 revalidates workbook membership, and invokes the existing shared refresh runner,
-transport and resolver with `SqliteInventoryStore`. It returns ID/state or `None`
+transport and resolver with `SqliteInventoryStore`. It returns the typed job resource or `None`
 when no queued job exists. It retains the new run, including `r.db`, and generates
 no Excel. Credentials are read at execution time. At exclusive worker startup,
 `recover()` marks prior running claims interrupted, without replay. An operator
 must make a new explicit request after reviewing interrupted evidence. A deployed
-worker lifecycle/readiness gate, SSE, per-device HTTP outcomes and cancellation
+worker lifecycle/readiness gate, SSE and cancellation
 are **not implemented**; the server alone only queues jobs. Do not treat this as a
 released or operational live-job service. No operator should run it against
 production as part of validating this revision.
 
 The underlying refresh API adds `inventory_store=None`, `export=True`, and
-`target_addresses=None`; existing calls retain JSON/export behavior. An injected
+`target_addresses=None`, `on_spool_created=None`, and `on_attempt=None`; existing calls retain JSON/export behavior. An injected
 store is used for all identity reads/writes. `export=False` returns the retained
 run directory instead of an XLSX path. `target_addresses` restricts the rows from
 the same loaded workbook snapshot and rejects missing/duplicate selections.
@@ -321,3 +334,9 @@ TLS endpoint. The existing installation/bootstrap/start commands above remain
 applicable; no new worker command or service deployment is claimed. The OpenAPI
 snapshot includes the added routes. Native Windows locking, live transport,
 first-install and deployment validation remain operator-only pending work.
+
+Optional synchronous callbacks receive the created spool directory before device
+execution and each sanitized attempt tuple after its spool append, respectively.
+A callback exception aborts the collection and preserves evidence; it must not be
+used to authorize device configuration or to log credentials. API jobs use these
+callbacks for durable provenance and device outcome progress.
