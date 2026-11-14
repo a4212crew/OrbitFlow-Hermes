@@ -56,7 +56,8 @@ remains the scope authority.
   metadata and latest attempts. Public VLAN objects expose `bridge_domain_id` from
   `VlanObject.domain_id`; vendor models are unchanged.
 
-These services are **not yet wired into existing collection workflows**. The
+The inventory job worker now injects SQLite into the shared inventory refresh
+workflow without Excel output. Projection producers are not yet wired. The
 SQLite adapter is opt-in; JSON inventory paths, IDs, approved plans, CLI report
 exports and existing spool cleanup behavior remain unchanged. Consequently SQLite
 is not yet the canonical observed inventory. No MAC/compliance/backup projection,
@@ -197,7 +198,7 @@ curl --include https://backend.example.invalid/api/v1/devices
 
 Expected: 401, correlation header and `AUTHENTICATION_REQUIRED`. Replace the example
 hostname with the test proxy. The saved observation contracts below are implemented; the full released API,
-job/configuration scenarios and production deployment remain pending.
+managed job lifecycle/SSE/configuration scenarios and production deployment remain pending.
 
 No device configuration, SSH, Teleport login, production credentials, Windows,
 first-install, reverse-proxy or live-device validation was performed by Codex.
@@ -259,3 +260,64 @@ with httpx.Client(base_url=base_url, timeout=30) as client:
 No automatic retry is used. On degraded logging, preserve the response and its
 request ID and ask the administrator to inspect logging/audit health. A mutation
 success still establishes its result; do not repeat it merely to obtain a log.
+
+## Inventory job and workbook revision (unreleased)
+
+Admin-only `GET /api/v1/targets` returns `{"items":["192.0.2.1"]}` from the
+configured workbook (default `data/input/devices.xlsx`), never credentials.
+`PUT /api/v1/targets/{management_ip}` requires CSRF and JSON `username`, `password`
+(required secret strings, 1–1024 characters), optional `secret` (up to 1024).
+It upserts a literal-cell row and returns 204 without credentials. Omitted `secret`
+preserves an existing cell; an empty secret clears it. The workbook must already
+exist with the required columns and at least one valid target. Only IP addresses
+are accepted by these new administration/job interfaces. Existing CLI loaders
+retain their prior contracts. Unknown columns and other sheets are preserved.
+Duplicate IPs or headers and empty required credentials reject publication.
+Backend writes use a cross-process advisory lock, private same-directory staging,
+file synchronization, atomic replacement and a credential-free SQLite hash journal.
+Durable audited intent precedes replacement; completion audit follows it. These
+are separate filesystem/database commits. A lost completion audit can mean the
+workbook was changed despite an error response. The next locked administration
+read/write reconciles the pending intent by content hash without rewriting the
+workbook. An unexpected external edit fails closed for operator review. Manual
+editors must not edit concurrently; they do not participate in the advisory lock.
+Deletion, empty-workbook creation and user/device scopes remain unimplemented.
+
+`POST /api/v1/inventory-refresh-jobs` requires admin + CSRF and JSON
+`{"management_ips":["192.0.2.1"]}` (1–1500 unique current workbook IPs).
+It returns 202 `{"job_id":"<uuid>","state":"queued"}`; it performs no network
+work in the HTTP request. `GET /api/v1/inventory-refresh-jobs/{job_id}` returns
+that saved ID/state, or 404 `JOB_NOT_FOUND`. Invalid target selection returns
+422 `INVALID_TARGETS`; no credentials enter the queue. Workbook availability
+errors use sanitized responses. Queue completion means the target batch finished;
+individual failures remain in retained run evidence and do not imply every
+requested device succeeded. Queue states: queued, running, completed, failed,
+interrupted. Saved GETs never invoke transport.
+
+Worker integration currently uses the internal Python service
+`InventoryJobs(database, workbook, run_root=..., log_root=...).run_next(transport_config,
+execution_config=None)`. One managed caller claims a queued job transactionally,
+revalidates workbook membership, and invokes the existing shared refresh runner,
+transport and resolver with `SqliteInventoryStore`. It returns ID/state or `None`
+when no queued job exists. It retains the new run, including `r.db`, and generates
+no Excel. Credentials are read at execution time. At exclusive worker startup,
+`recover()` marks prior running claims interrupted, without replay. An operator
+must make a new explicit request after reviewing interrupted evidence. A deployed
+worker lifecycle/readiness gate, SSE, per-device HTTP outcomes and cancellation
+are **not implemented**; the server alone only queues jobs. Do not treat this as a
+released or operational live-job service. No operator should run it against
+production as part of validating this revision.
+
+The underlying refresh API adds `inventory_store=None`, `export=True`, and
+`target_addresses=None`; existing calls retain JSON/export behavior. An injected
+store is used for all identity reads/writes. `export=False` returns the retained
+run directory instead of an XLSX path. `target_addresses` restricts the rows from
+the same loaded workbook snapshot and rejects missing/duplicate selections.
+`target_positions` retains its previous behavior. Canonical CLI/reporting defaults
+remain unfinished; there is no legacy import or identity backfill.
+
+Linux and PowerShell clients can use these same JSON contracts over the configured
+TLS endpoint. The existing installation/bootstrap/start commands above remain
+applicable; no new worker command or service deployment is claimed. The OpenAPI
+snapshot includes the added routes. Native Windows locking, live transport,
+first-install and deployment validation remain operator-only pending work.

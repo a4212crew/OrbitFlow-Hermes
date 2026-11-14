@@ -46,6 +46,9 @@ def refresh_inventory_from_excel(
     execution_config=None,
     spool_root=None,
     target_positions=None,
+    target_addresses=None,
+    inventory_store=None,
+    export=True,
 ) -> Path:
     """Refresh only input targets, then export all latest-known stable facts.
 
@@ -57,6 +60,8 @@ def refresh_inventory_from_excel(
     Run_Attempts retains every outcome, including unresolved failures and cleanup
     errors after a successful refresh. Run status is not persisted as history.
 
+    inventory_store optionally supplies the canonical application store. With
+    export=False no workbook is generated and the retained run path is returned.
     Inventory transactions are thread-safe within this process. Export paths
     must have one writer. No live interface or VLAN capabilities are invoked.
     """
@@ -65,6 +70,13 @@ def refresh_inventory_from_excel(
     if len({path.resolve() for path in (source, inventory, destination)}) != 3:
         raise ValueError("Input, inventory and export paths must be distinct")
     targets = load_targets(source, isolate_invalid=True)
+    if target_addresses is not None:
+        addresses = list(target_addresses)
+        available = [target['management_ip'] for target in targets]
+        if (not addresses or len(set(addresses)) != len(addresses)
+                or any(available.count(ip) != 1 for ip in addresses)):
+            raise ValueError('Select unique authorized workbook targets')
+        targets = [target for target in targets if target['management_ip'] in addresses]
     if target_positions is not None:
         positions = list(target_positions)
         if (not positions or any(type(i) is not int or i < 0 or i >= len(targets) for i in positions)
@@ -81,7 +93,7 @@ def refresh_inventory_from_excel(
         text = sanitize_text(value)
         return pattern.sub("[REDACTED]", text) if pattern else text
 
-    store = JsonInventoryStore(inventory)
+    store = inventory_store if inventory_store is not None else JsonInventoryStore(inventory)
     # Fail before connecting if the existing snapshot cannot be read.
     store.contexts()
     spool = ResultSpool.create(spool_root or destination.parent / "runs",
@@ -161,9 +173,10 @@ def refresh_inventory_from_excel(
                            *(facts[field] for field in DeviceContext.__dataclass_fields__))
             # Capture the run's export view for retry even if canonical inventory later changes.
             spool.snapshot(inventory_rows())
-        export_inventory_spool(spool.path, destination)
-        logger.info("Inventory refresh and export completed")
-    return destination
+        if export:
+            export_inventory_spool(spool.path, destination)
+        logger.info("Inventory refresh completed")
+    return destination if export else spool.path
 
 
 @timed('excel_render_publication')

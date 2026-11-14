@@ -898,3 +898,9 @@ SQLite identity/projection services, local auth and typed admin saved-resource H
 remain incomplete. SQLite reconciliation returns committed facts; live resolution
 rejects superseded captures before capability execution. Existing CLI workflows
 retain their current storage behavior.
+
+Issue #170 same-PR revision adds audited atomic workbook upsert and a durable
+admin inventory-refresh queue whose internal worker uses shared collection into
+SQLite without Excel output. Canonical CLI/reporting defaults, worker deployment,
+scopes and the remaining backend milestones are incomplete; see the
+[API guide](docs/operations/api/backend-foundation.md#inventory-job-and-workbook-revision-unreleased).

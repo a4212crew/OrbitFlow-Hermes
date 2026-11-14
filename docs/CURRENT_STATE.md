@@ -1372,9 +1372,33 @@ non-Git temp root and a full passing gate for these later changes.
 Issue #170 / PR #171 iteration-3 publication: the supplied Atlas review reports
 a passing controller deterministic suite for `97740ac1c6d233b0fdad7ca4c9c179d3bd8f3af9`.
 Exact count/runtime were not supplied; the failed worker gate above remains
-historical evidence. The subsequent uncommitted return-contract fix makes SQLite
+historical evidence. The subsequently published iteration-4 return-contract fix makes SQLite
 reconciliation return committed facts. The resolver rejects superseded captures
 with `SupersededInventoryError` before subsequent capability/report use, preserving
 newer attempt metadata without recording a false collection failure. This does
 not make SQLite canonical or complete milestone A. All remaining A–F requirements
 and owner validations remain pending; see the tracker for current test evidence.
+
+
+Issue #170 / PR #171 iteration-4 published head is
+`8232ea7f201de829cc3eaee876ed777adb526071`. The supplied Atlas review reports its
+controller full deterministic gate passed; exact count/runtime/environment were
+not supplied. That supersession fix is published, not an uncommitted change.
+
+The subsequent workbook/job revision adds admin target address reads and audited
+serialized atomic workbook upsert, plus durable inventory-job acceptance/status.
+An internal single managed caller can claim a job and use the existing shared
+refresh runner/transport/resolver with SQLite persistence, retained r.db and no
+Excel export. Interrupted claims are marked without replay. Tests use synthetic
+transport only. The server alone does not execute jobs: managed worker/readiness,
+SSE, device-scoped users/groups, canonical CLI/reporting defaults, full workbook
+CRUD and milestones B–F remain incomplete. Workbook publication uses separate
+durable intent/file/completion steps with hash recovery; manual concurrent editors
+must be excluded. This is partial implementation, not milestone A or release
+acceptance. See the tracker and API guide for exact contracts and test evidence.
+
+Final unchanged-source affected-workflow validation for this workbook/job revision:
+**1,320 passed in 175.61s**, thirteen affected test files with `-m 'not scale'`,
+Linux host Python 3.14.4 supplied venv and `PYTHONPATH=src`. Focused gate:
+**105 passed in 21.22s**. These are offline synthetic results; the entire
+repository/controller gate for this revision remains pending.

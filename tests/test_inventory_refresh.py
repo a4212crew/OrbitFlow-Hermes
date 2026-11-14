@@ -538,3 +538,181 @@ def test_refresh_subset_connects_only_selected(tmp_path, monkeypatch):
                                                  export_path=tmp_path / 'report.xlsx', target_positions=[1], clock=lambda: NOW)
     assert connected == ['192.0.2.2']
     assert len(sheets(output)['Run_Attempts']) == 1
+
+
+def test_durable_api_inventory_job_to_saved_sqlite(tmp_path, monkeypatch):
+    """Real HTTP auth/queue, shared runner/resolver, retained r.db and saved GET."""
+    import asyncio
+    import httpx
+    from orbitflow.backend.api import create_app
+    from orbitflow.backend.database import ApplicationDatabase
+    from orbitflow.backend.security import bootstrap
+    from orbitflow.backend.jobs import InventoryJobs
+    from orbitflow.inventory import SqliteInventoryStore
+
+    source = input_file(tmp_path, [target('192.0.2.1'), target('192.0.2.2')])
+    connected, closed, _ = setup_network(monkeypatch, {
+        '192.0.2.1': ('SERIAL1', 'router'), '192.0.2.2': 'connect-failure'})
+    db = ApplicationDatabase(tmp_path / 'application.db')
+    db.initialize()
+    bootstrap(db, 'admin', 'test-only-password')
+    app = create_app(db, workbook=source, log_root=tmp_path / 'logs', secure_cookies=False)
+    jobs = InventoryJobs(db, source, run_root=tmp_path / 'runs', log_root=tmp_path / 'logs')
+
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            response = await client.post('/api/v1/auth/login', json={'username': 'admin', 'password': 'test-only-password'})
+            headers = {'X-CSRF-Token': response.json()['csrf_token']}
+            denied = await client.post('/api/v1/inventory-refresh-jobs', json={'management_ips': ['192.0.2.1']})
+            assert denied.status_code == 403
+            targets_response = await client.get('/api/v1/targets')
+            assert targets_response.json() == {'items': ['192.0.2.1', '192.0.2.2']}
+            update = await client.put('/api/v1/targets/192.0.2.1', headers=headers,
+                json={'username': 'runtime-login', 'password': 'runtime-password'})
+            assert update.status_code == 204 and update.content == b''
+            queued = await client.post('/api/v1/inventory-refresh-jobs', headers=headers,
+                json={'management_ips': ['192.0.2.1', '192.0.2.2']})
+            assert queued.status_code == 202
+            job_id = queued.json()['job_id']
+            assert connected == []
+            assert (await client.get('/api/v1/devices')).json() == {'items': []}
+            assert jobs.run_next(CONFIG, execution_config=ExecutionConfig(2, 0)) == {'job_id': job_id, 'state': 'completed'}
+            assert jobs.run_next(CONFIG) is None
+            assert (await client.get('/api/v1/inventory-refresh-jobs/' + job_id)).json()['state'] == 'completed'
+            devices = (await client.get('/api/v1/devices')).json()['items']
+            assert len(devices) == 1 and devices[0]['serial_number'] == 'SERIAL1'
+            prior = list(connected)
+            assert (await client.get('/api/v1/devices/' + devices[0]['device_id'])).status_code == 200
+            assert connected == prior
+            return job_id
+    try:
+        job_id = asyncio.run(scenario())
+        assert sorted(connected) == ['192.0.2.1', '192.0.2.2']
+        assert closed == ['192.0.2.1']
+        assert len(SqliteInventoryStore(db).contexts()) == 1
+        with db.engine.connect() as connection:
+            path = connection.exec_driver_sql('SELECT run_path FROM inventory_jobs WHERE job_id=?', (job_id,)).scalar_one()
+        spool = refresh.ResultSpool(path)
+        assert (Path(path) / 'r.db').exists()
+        assert spool.manifest['failed_count'] == 1
+        assert not list(tmp_path.rglob('unused-export.xlsx'))
+        for path in (tmp_path / 'application.db', *list((tmp_path / 'runs').rglob('r.db'))):
+            assert b'runtime-password' not in path.read_bytes()
+    finally:
+        db.close()
+
+
+def test_inventory_jobs_revalidate_and_do_not_replay_claims(tmp_path, monkeypatch):
+    from orbitflow.backend.database import ApplicationDatabase
+    from orbitflow.backend.jobs import InventoryJobs
+    source = input_file(tmp_path, [target('192.0.2.1')])
+    db = ApplicationDatabase(tmp_path / 'app.db')
+    db.initialize()
+    jobs = InventoryJobs(db, source)
+    try:
+        for addresses in ([], ['192.0.2.9'], ['192.0.2.1', '192.0.2.1'], ['password=hidden']):
+            with pytest.raises(ValueError):
+                jobs.submit('admin', addresses)
+        job = jobs.submit('admin', ['192.0.2.1'])
+        with db.transaction() as connection:
+            connection.exec_driver_sql("UPDATE inventory_jobs SET state='running' WHERE job_id=?", (job,))
+        jobs.recover()
+        assert jobs.get(job)['state'] == 'interrupted'
+        assert jobs.run_next(CONFIG) is None
+        removed = jobs.submit('admin', ['192.0.2.1'])
+        source.unlink()
+        assert jobs.run_next(CONFIG)['state'] == 'failed'
+        assert jobs.get(removed)['state'] == 'failed'
+    finally:
+        db.close()
+
+
+def test_workbook_admin_serialization_journal_and_secret_safety(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from orbitflow.backend.database import ApplicationDatabase
+    from orbitflow.backend.workbook import WorkbookTargets
+    from orbitflow.targets import load_targets
+    source = input_file(tmp_path, [target('192.0.2.1')])
+    db = ApplicationDatabase(tmp_path / 'app.db')
+    db.initialize()
+    service = WorkbookTargets(db, source)
+    try:
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            list(executor.map(lambda i: service.put('admin', f'192.0.2.{i}', 'test-login', '=literal-password'), range(2, 5)))
+        assert sorted(service.addresses()) == [f'192.0.2.{i}' for i in range(1, 5)]
+        assert len(load_targets(source)) == 4
+        with db.engine.connect() as connection:
+            assert connection.exec_driver_sql("SELECT count(*) FROM workbook_operations WHERE state='completed'").scalar_one() == 3
+        assert b'literal-password' not in db.path.read_bytes()
+        with pytest.raises(ValueError):
+            service.put('admin', 'invalid-address', 'u', 'p')
+        assert len(service.addresses()) == 4
+    finally:
+        db.close()
+
+
+def test_workbook_post_replace_audit_failure_recovers_without_rewrite(tmp_path, monkeypatch):
+    from orbitflow.backend.database import ApplicationDatabase
+    from orbitflow.backend.workbook import WorkbookTargets
+    from orbitflow.backend import workbook as module
+    source = input_file(tmp_path, [target('192.0.2.1')])
+    db = ApplicationDatabase(tmp_path / 'app.db')
+    db.initialize()
+    service = WorkbookTargets(db, source)
+    original = module.audit
+    def failed(connection, actor, action, resource, result='success'):
+        if action == 'target_workbook_published':
+            raise OSError('audit unavailable')
+        return original(connection, actor, action, resource, result)
+    monkeypatch.setattr(module, 'audit', failed)
+    try:
+        with pytest.raises(OSError):
+            service.put('admin', '192.0.2.2', 'test-login', 'test-password')
+        contents = source.read_bytes()
+        monkeypatch.setattr(module, 'audit', original)
+        assert service.addresses() == ['192.0.2.1', '192.0.2.2']
+        assert source.read_bytes() == contents
+        with db.engine.connect() as connection:
+            assert connection.exec_driver_sql('SELECT state FROM workbook_operations').scalar_one() == 'completed'
+    finally:
+        db.close()
+
+
+def test_workbook_intent_audit_failure_prevents_publication(tmp_path, monkeypatch):
+    from orbitflow.backend.database import ApplicationDatabase
+    from orbitflow.backend.workbook import WorkbookTargets
+    from orbitflow.backend import workbook as module
+    source = input_file(tmp_path, [target('192.0.2.1')])
+    original = source.read_bytes()
+    db = ApplicationDatabase(tmp_path / 'app.db')
+    db.initialize()
+    def unavailable(*args, **kwargs):
+        raise OSError('unavailable')
+    monkeypatch.setattr(module, 'audit', unavailable)
+    try:
+        with pytest.raises(OSError):
+            WorkbookTargets(db, source).put('admin', '192.0.2.2', 'test-login', 'test-password')
+        assert source.read_bytes() == original
+        assert not list(tmp_path.glob('.targets-*'))
+        with db.engine.connect() as connection:
+            assert connection.exec_driver_sql('SELECT count(*) FROM workbook_operations').scalar_one() == 0
+    finally:
+        db.close()
+
+
+def test_inventory_queue_audit_failure_rolls_back_acceptance(tmp_path, monkeypatch):
+    from orbitflow.backend.database import ApplicationDatabase
+    from orbitflow.backend import jobs as module
+    source = input_file(tmp_path, [target('192.0.2.1')])
+    db = ApplicationDatabase(tmp_path / 'app.db')
+    db.initialize()
+    def unavailable(*args, **kwargs):
+        raise OSError('unavailable')
+    monkeypatch.setattr(module, 'audit', unavailable)
+    try:
+        with pytest.raises(OSError):
+            module.InventoryJobs(db, source).submit('admin', ['192.0.2.1'])
+        with db.engine.connect() as connection:
+            assert connection.exec_driver_sql('SELECT count(*) FROM inventory_jobs').scalar_one() == 0
+    finally:
+        db.close()

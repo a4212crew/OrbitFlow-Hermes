@@ -27,6 +27,23 @@ class Login(BaseModel):
     password: SecretStr = Field(min_length=1, max_length=1024)
 
 
+class TargetUpdate(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    username: SecretStr = Field(min_length=1, max_length=1024)
+    password: SecretStr = Field(min_length=1, max_length=1024)
+    secret: SecretStr | None = Field(default=None, max_length=1024)
+
+
+class RefreshRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    management_ips: list[str] = Field(min_length=1, max_length=1500)
+
+
+class InventoryJob(BaseModel):
+    job_id: str
+    state: str
+
+
 class Identity(BaseModel):
     user_id: str
     role: str
@@ -52,7 +69,7 @@ class APIError(Exception):
         self.status, self.code, self.message = status, code, message
 
 
-def create_app(database, *, log_root='outputs/logs', secure_cookies=True):
+def create_app(database, *, log_root='outputs/logs', secure_cookies=True, workbook='data/input/devices.xlsx'):
     """Create one managed ASGI worker using an explicitly initialized database.
 
     Secure cookies require HTTPS; disable only in loopback deterministic tests.
@@ -198,6 +215,48 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True):
         authorize(request, admin=True)
         from orbitflow.inventory.store import _serialize
         return {'items': [_serialize(context) for context in SqliteInventoryStore(database).contexts()]}
+
+    @app.get('/api/v1/targets')
+    async def targets(request: Request):
+        authorize(request, admin=True)
+        from .workbook import WorkbookTargets
+        try:
+            return {'items': WorkbookTargets(database, workbook).addresses()}
+        except (ValueError, OSError):
+            raise APIError(503, 'WORKBOOK_UNAVAILABLE', 'Target workbook requires operator review.')
+
+    @app.put('/api/v1/targets/{management_ip}', status_code=204)
+    async def update_target(management_ip: str, body: TargetUpdate, request: Request):
+        actor = authorize(request, admin=True)
+        from .workbook import WorkbookTargets
+        try:
+            WorkbookTargets(database, workbook).put(actor[0], management_ip,
+                body.username.get_secret_value(), body.password.get_secret_value(),
+                body.secret.get_secret_value() if body.secret is not None else None)
+        except (ValueError, OSError):
+            raise APIError(422, 'INVALID_TARGET', 'Target update failed; review workbook and audit status.')
+        from fastapi import Response
+        return Response(status_code=204)
+
+    @app.post('/api/v1/inventory-refresh-jobs', response_model=InventoryJob, status_code=202)
+    async def refresh_job(body: RefreshRequest, request: Request):
+        actor = authorize(request, admin=True)
+        from .jobs import InventoryJobs
+        jobs = InventoryJobs(database, workbook, log_root=log_root)
+        try:
+            job_id = jobs.submit(actor[0], body.management_ips)
+        except (ValueError, OSError):
+            raise APIError(422, 'INVALID_TARGETS', 'Select unique authorized workbook targets.')
+        return jobs.get(job_id)
+
+    @app.get('/api/v1/inventory-refresh-jobs/{job_id}', response_model=InventoryJob)
+    async def refresh_job_status(job_id: str, request: Request):
+        authorize(request, admin=True)
+        from .jobs import InventoryJobs
+        result = InventoryJobs(database, workbook).get(job_id)
+        if result is None:
+            raise APIError(404, 'JOB_NOT_FOUND', 'Inventory refresh job was not found.')
+        return result
 
     @app.get('/api/v1/system/health')
     async def health(request: Request):
