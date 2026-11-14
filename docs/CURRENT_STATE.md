@@ -1323,11 +1323,11 @@ and the [foundation guide](operations/api/backend-foundation.md) for exact route
 and commands. Owner first-install, service/TLS, Windows, Teleport and live-device
 validation remain pending; no package installation was attempted in the sandbox.
 
-Issue #170 checkpoint validation: 53 focused backend/inventory/logging tests pass.
+Historical initial Issue #170 checkpoint validation: 53 focused backend/inventory/logging tests passed.
 An earlier-checkpoint full run yielded 3,902 passed/25 failed, all reported
 failures in controller temporary-directory safety checks/cascades because
-`/tmp/.git` exists in this environment. No full-suite pass is claimed; the
-operator/controller must rerun with an authorized non-Git external temp root.
+`/tmp/.git` exists in this environment. That worker run did not pass; subsequent owner evidence is recorded below.
+The controller must use an authorized non-Git external temp root.
 
 
 Issue #170 / PR #171 iteration-1 revision adds Alembic `0002_identity_attempts`,
@@ -1343,3 +1343,27 @@ audit. A simultaneous loss of both diagnostic sinks remains a limitation.
 Canonical integration, producers/jobs, workbook administration, extended resources,
 retention/cleanup and protected config HTTP APIs remain incomplete. This revision
 does not complete either Delivery or any full milestone. See tracker for tests.
+
+
+Issue #170 / PR #171 iteration-2 publication recovery: the supplied Atlas review
+confirms published head `50060ed5866df0711e889fd3392a0edbae6acec3` and owner
+`PYTHONPATH=src python -m pytest -q`: **3,942 passed / zero failures in 1028.19s**,
+plus passing `git diff --check`. The controller final gate was not rerun during
+that recovery. This is operator evidence for that head, not complete Delivery 1/2
+acceptance or a gate for later changes.
+
+The subsequent identity fix requires current address ownership, a sole historical
+candidate, matching vendor and newer capture for serial discovery. Serial-matched
+facts advance independently of address ownership without regressing newer stable
+facts or failure attempts. Seven new deterministic regression cases cover
+historical-only/reassigned/vendor/stale/equal and out-of-order paths. The affected
+backend/inventory/logging gate passes **66 tests in 13.58s**. The adapter remains
+opt-in; canonical collection/workbook/job integration and milestones A–F remain
+incomplete. No fresh-install, Windows, Teleport or live validation is inferred.
+
+Current identity-revision worker full gate: **3,924 passed / 25 failed in
+1010.80s**. All failed IDs belong to orchestration temporary-root safety checks
+and their cascades; the supplied `/tmp/orbitflow-issue-170-codex-0v2owvhu` is
+rejected as Git-contained. No orchestration guard or Git marker was changed.
+This is a failed worker gate. The controller still needs a permitted external
+non-Git temp root and a full passing gate for these later changes.

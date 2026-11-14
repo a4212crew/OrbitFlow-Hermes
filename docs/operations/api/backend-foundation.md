@@ -17,10 +17,15 @@ remains the scope authority.
 - `SqliteInventoryStore(database, id_factory=None)` supports `contexts()`,
   `reconcile(DeviceContext)` and `record_failure(management_ip, attempted_at, error)`.
   Verified vendor/serial matches reuse ID across addresses; replacements receive
-  distinct IDs. A verified serial discovered at the sole historical identity at an
-  address enriches that serial-less identity in place. Ambiguous historical
-  address memberships cannot authorize enrichment. Serial-less captures remain
-  separate unresolved identities.
+  distinct IDs. Serial discovery enriches a serial-less identity only when it is
+  the sole historical candidate AND the current address owner, the vendor matches,
+  and the capture is strictly newer than both address assignment and saved facts.
+  Historical-only, reassigned, ambiguous and stale/equal capture paths cannot
+  authorize enrichment. Serial-less captures remain separate unresolved identities.
+  For verified serial matches, saved facts advance independently of address
+  ownership: delayed captures cannot reclaim a newer assignment or regress newer
+  stable facts. Equal capture times preserve the first committed facts/assignment.
+  New stable facts can publish while a later failed attempt remains visible.
   Failure preserves good facts and stores fixed `COLLECTION_FAILED`, ignoring
   arbitrary error text. Current address ownership is recorded transactionally with
   successful identity facts and attempt history. Failures affect only that owner;

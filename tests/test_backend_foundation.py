@@ -435,3 +435,117 @@ def test_saved_resource_http_is_offline_and_preserves_scope_provenance(database,
             response = await client.get('/api/v1/devices/missing/interfaces')
             assert response.status_code == 404 and response.json()['error']['code'] == 'DEVICE_NOT_FOUND'
     asyncio.run(scenario())
+
+
+def test_serial_discovery_requires_current_ownership(database):
+    store = SqliteInventoryStore(database)
+    historical, _ = store.reconcile(context(''))
+    # Historical snapshots may exist without proven current ownership (including
+    # pre-migration data). Their IP lists cannot authorize serial enrichment.
+    with database.transaction() as connection:
+        connection.exec_driver_sql('DELETE FROM device_addresses')
+    verified, events = store.reconcile(context())
+    assert verified.device_id != historical.device_id
+    assert 'serial_number_discovered' not in events
+    assert next(item for item in store.contexts() if item.device_id == historical.device_id) == historical
+
+
+def test_serial_discovery_rejects_reassigned_ambiguous_and_vendor_paths(database):
+    from datetime import timedelta
+    store = SqliteInventoryStore(database)
+    now = datetime.now(timezone.utc)
+    def capture(serial, offset, **changes):
+        return replace(context(serial), last_successful_collection=now + timedelta(seconds=offset),
+                       last_collection_attempt=now + timedelta(seconds=offset), **changes)
+    historical, _ = store.reconcile(capture('', 0))
+    store.reconcile(capture('replacement', 0, management_ip='192.0.2.99'))
+    replacement, _ = store.reconcile(capture('replacement', 2))
+    late, events = store.reconcile(capture('late-serial', 1))
+    assert len({historical.device_id, replacement.device_id, late.device_id}) == 3
+    assert 'serial_number_discovered' not in events
+    # Even a later serial cannot pick the old unresolved identity after reuse.
+    latest, events = store.reconcile(capture('third-serial', 3))
+    assert latest.device_id not in {historical.device_id, replacement.device_id, late.device_id}
+    assert 'serial_number_discovered' not in events
+    unresolved, _ = store.reconcile(context('', '192.0.2.2'))
+    other_vendor, events = store.reconcile(replace(context('other', '192.0.2.2'), vendor='Huawei'))
+    assert other_vendor.device_id != unresolved.device_id
+    assert 'serial_number_discovered' not in events
+
+
+@pytest.mark.parametrize('offset', [-1, 0])
+def test_stale_or_equal_serial_discovery_does_not_enrich(database, offset):
+    from datetime import timedelta
+    store = SqliteInventoryStore(database)
+    unresolved = context('')
+    original, _ = store.reconcile(unresolved)
+    late = replace(unresolved, serial_number='discovered',
+                   last_successful_collection=unresolved.last_successful_collection + timedelta(seconds=offset))
+    verified, events = store.reconcile(late)
+    assert verified.device_id != original.device_id
+    assert 'serial_number_discovered' not in events
+    assert next(item for item in store.contexts() if item.device_id == original.device_id) == original
+
+
+def test_out_of_order_identity_facts_do_not_regress(database):
+    from datetime import timedelta
+    store = SqliteInventoryStore(database)
+    recent = context()
+    latest, _ = store.reconcile(recent)
+    stale = replace(recent, management_ip='192.0.2.2', hostname='obsolete', software_version='obsolete',
+                    last_successful_collection=recent.last_successful_collection - timedelta(days=1),
+                    last_collection_attempt=recent.last_collection_attempt - timedelta(days=1))
+    result, _ = store.reconcile(stale)
+    assert result.device_id == latest.device_id
+    saved = store.contexts()[0]
+    assert saved.hostname == latest.hostname
+    assert saved.software_version == latest.software_version
+    assert saved.management_ip == latest.management_ip
+    assert saved.last_successful_collection == latest.last_successful_collection
+    assert saved.observed_management_ips == ('192.0.2.1', '192.0.2.2')
+    # Equal capture generations also cannot replace already committed facts.
+    store.reconcile(replace(recent, hostname='equal-but-different'))
+    assert store.contexts()[0].hostname == latest.hostname
+
+
+def test_newer_device_facts_publish_even_when_address_assignment_is_newer(database):
+    from datetime import timedelta
+    store = SqliteInventoryStore(database)
+    original = context()
+    first, _ = store.reconcile(original)
+    replacement_time = original.last_successful_collection + timedelta(seconds=3)
+    replacement, _ = store.reconcile(replace(context('replacement'),
+                                            last_successful_collection=replacement_time,
+                                            last_collection_attempt=replacement_time))
+    # A delayed capture of the original physical device is newer than its own
+    # facts, yet predates the current address owner. Update only that device.
+    middle = original.last_successful_collection + timedelta(seconds=1)
+    refreshed, _ = store.reconcile(replace(original, hostname='updated',
+                                           last_successful_collection=middle,
+                                           last_collection_attempt=middle))
+    assert refreshed.device_id == first.device_id
+    saved = {item.device_id: item for item in store.contexts()}
+    assert saved[first.device_id].hostname == 'updated'
+    with database.engine.connect() as connection:
+        assert connection.exec_driver_sql('SELECT device_id FROM device_addresses').scalar_one() == replacement.device_id
+    store.record_failure(original.management_ip, replacement_time + timedelta(seconds=1), 'private')
+    assert next(item for item in store.contexts() if item.device_id == first.device_id).collection_status == 'success'
+
+
+def test_delayed_success_preserves_newer_failure_attempt(database):
+    from datetime import timedelta
+    store = SqliteInventoryStore(database)
+    original = context()
+    first, _ = store.reconcile(original)
+    failure_time = original.last_collection_attempt + timedelta(seconds=3)
+    store.record_failure(original.management_ip, failure_time, 'private')
+    middle = original.last_successful_collection + timedelta(seconds=1)
+    store.reconcile(replace(original, hostname='updated', last_successful_collection=middle,
+                            last_collection_attempt=middle))
+    saved = store.contexts()[0]
+    assert saved.device_id == first.device_id
+    assert saved.hostname == 'updated'
+    assert saved.last_successful_collection == middle
+    assert saved.last_collection_attempt == failure_time
+    assert saved.collection_status == 'failed'
+    assert saved.collection_error == 'COLLECTION_FAILED'

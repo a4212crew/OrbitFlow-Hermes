@@ -34,10 +34,22 @@ class SqliteInventoryStore:
                        _serial_key(item['vendor'], item['serial_number']) == key]
             if len(matches) > 1:
                 raise ValueError('Ambiguous verified physical identity')
+            captured_at = observed.last_successful_collection
+            owner = connection.exec_driver_sql(
+                'SELECT device_id, observed_at FROM device_addresses WHERE management_ip=?',
+                (observed.management_ip,)).first()
             prior_at_ip = [item for item in devices
                            if observed.management_ip in item['observed_management_ips']]
-            discovery = (prior_at_ip[0] if key and len(prior_at_ip) == 1
-                         and not prior_at_ip[0]['serial_number'].strip() else None)
+            # Historical membership never authorizes enrichment. Require a sole
+            # historical candidate AND its current assignment, the same vendor,
+            # and a capture newer than the assignment and saved stable facts.
+            candidate = prior_at_ip[0] if len(prior_at_ip) == 1 else None
+            discovery = (candidate if key and candidate and owner
+                         and owner[0] == candidate['device_id']
+                         and captured_at > datetime.fromisoformat(owner[1])
+                         and captured_at > datetime.fromisoformat(candidate['last_successful_collection'])
+                         and candidate['vendor'].strip().casefold() == observed.vendor.strip().casefold()
+                         and not candidate['serial_number'].strip() else None)
             events = []
             if matches:
                 previous = matches[0]
@@ -62,15 +74,25 @@ class SqliteInventoryStore:
                 if not key:
                     events.append('unresolved_identity')
             context = replace(observed, device_id=device_id, observed_management_ips=ips)
+            previous = matches[0] if matches else discovery
+            saved = context
+            if previous:
+                latest = _deserialize(previous)
+                # Physical facts and address ownership have independent clocks:
+                # an older capture may add address evidence, never regress facts.
+                # Equal generations keep the first committed facts/assignment.
+                if captured_at <= latest.last_successful_collection:
+                    saved = replace(latest, observed_management_ips=ips)
+                elif latest.last_collection_attempt > observed.last_collection_attempt:
+                    saved = replace(context,
+                                    last_collection_attempt=latest.last_collection_attempt,
+                                    collection_status=latest.collection_status,
+                                    collection_error=latest.collection_error)
             connection.exec_driver_sql('INSERT INTO devices VALUES (?, ?) ON CONFLICT(device_id) DO UPDATE SET facts=excluded.facts',
-                                       (device_id, json.dumps(_serialize(context))))
+                                       (device_id, json.dumps(_serialize(saved))))
             # Historical address membership is evidence, not current ownership.
             # An out-of-order capture cannot reclaim a newer address assignment.
-            owner = connection.exec_driver_sql(
-                'SELECT observed_at FROM device_addresses WHERE management_ip=?',
-                (observed.management_ip,)).first()
-            captured_at = observed.last_successful_collection
-            if owner is None or captured_at > datetime.fromisoformat(owner[0]):
+            if owner is None or captured_at > datetime.fromisoformat(owner[1]):
                 connection.exec_driver_sql(
                     'INSERT INTO device_addresses VALUES (?, ?, ?) ON CONFLICT(management_ip) '
                     'DO UPDATE SET device_id=excluded.device_id, observed_at=excluded.observed_at',
