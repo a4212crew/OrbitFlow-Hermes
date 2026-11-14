@@ -309,16 +309,18 @@ Saved GETs never invoke transport.
 
 Worker integration currently uses the internal Python service
 `InventoryJobs(database, workbook, run_root=..., log_root=...).run_next(transport_config,
-execution_config=None)`. One managed caller claims a queued job transactionally,
+execution_config=None, authorize_actor=False)`. This compatibility-level internal
+caller does not enforce account authority unless requested; the managed command
+always sets `authorize_actor=True`. Do not run another caller alongside it.
+One managed caller claims a queued job transactionally,
 revalidates workbook membership, and invokes the existing shared refresh runner,
 transport and resolver with `SqliteInventoryStore`. It returns the typed job resource or `None`
 when no queued job exists. It retains the new run, including `r.db`, and generates
 no Excel. Credentials are read at execution time. At exclusive worker startup,
 `recover()` marks prior running claims interrupted, without replay. An operator
-must make a new explicit request after reviewing interrupted evidence. A deployed
-worker lifecycle/readiness gate, SSE and cancellation
-are **not implemented**; the server alone only queues jobs. Do not treat this as a
-released or operational live-job service. No operator should run it against
+must make a new explicit request after reviewing interrupted evidence. An explicit Linux worker lifecycle/readiness gate and bounded durable SSE replay
+are implemented as described below. Cancellation and complete service hardening
+remain unimplemented; the HTTP server alone only queues jobs. This is not a released service. No operator should run it against
 production as part of validating this revision.
 
 The underlying refresh API adds `inventory_store=None`, `export=True`, and
@@ -331,7 +333,7 @@ remain unfinished; there is no legacy import or identity backfill.
 
 Linux and PowerShell clients can use these same JSON contracts over the configured
 TLS endpoint. The existing installation/bootstrap/start commands above remain
-applicable; no new worker command or service deployment is claimed. The OpenAPI
+applicable; the separate Linux worker command is documented below. The OpenAPI
 snapshot includes the added routes. Native Windows locking, live transport,
 first-install and deployment validation remain operator-only pending work.
 
@@ -340,3 +342,124 @@ execution and each sanitized attempt tuple after its spool append, respectively.
 A callback exception aborts the collection and preserves evidence; it must not be
 used to authorize device configuration or to log credentials. API jobs use these
 callbacks for durable provenance and device outcome progress.
+
+
+## Managed Linux inventory worker and evidence completeness (iteration 6 revision)
+
+The HTTP `serve` process never launches device work. An operator may explicitly
+start the separate **read-only inventory** worker on the same Linux host, as the
+same dedicated account with the same working directory and database/workbook.
+It uses the existing shared bounded device execution and SQLite inventory store;
+no configuration apply or Excel export is launched.
+
+```bash
+export PYTHONPATH="$PWD/src"
+python -m orbitflow.backend --database data/application/orbitflow.db worker \
+  --workbook data/input/devices.xlsx \
+  --proxy teleport.example.net:443 --cluster example-cluster \
+  --bastion-host example-bastion --bastion-user automation \
+  --teleport-key-path /home/orbitflow/.tsh/keys/example/key \
+  --teleport-cert-path /home/orbitflow/.tsh/keys/example/key-cert.pub \
+  --config orbitflow.toml
+```
+
+Use actual operator-selected routing and active identity paths, never passwords
+in command arguments. Optional `--tsh-path` defaults to `tsh`. `--config` defaults
+to `orbitflow.toml` and loads the existing execution settings; `--workbook` defaults
+to `data/input/devices.xlsx`. Global `--database` precedes `worker`. The worker is
+Linux-only; existing Windows CLI and HTTP client contracts remain unchanged.
+The owner's backend-only service scope excludes this daemon from the interactive
+network menu. It is an explicitly selected service, not another console workflow.
+
+Before claiming each job, the worker requires both Linux identity files and a
+successful local `tsh --proxy=... status` (10-second timeout, output discarded).
+Missing/expired/unavailable readiness leaves jobs queued and polls every two
+seconds. This is a session prerequisite, not proof of target reachability or
+certificate/cluster compatibility. The operator performs `tsh login` manually;
+OTP/login is never automated. The submitting account must still be an enabled
+administrator when work starts, and workbook membership is rechecked. Scope
+administration remains unfinished; all job HTTP endpoints currently require admin.
+
+A nonblocking kernel lock beside the resolved application database excludes a
+second managed worker before recovery. Do not remove/replace this lock file or
+run independent internal `run_next` callers alongside the daemon. On exclusive
+startup, running claims become interrupted without replay. SIGTERM drains the
+current batch then stops; KeyboardInterrupt marks the interrupted claim. A hard
+kill leaves evidence for next-startup reconciliation. Reconnect never resubmits
+work. Review retained evidence before an explicit new collection request.
+The pending queue is bounded to 100 queued/running jobs; additional HTTP submissions
+return 503 `QUEUE_FULL`. Each job accepts at most 1500 unique workbook addresses.
+
+For operator-controlled service testing, adapt this systemd unit using an absolute
+project/venv path and the command's actual nonsecret routing/identity arguments:
+
+```ini
+[Unit]
+Description=OrbitFlow read-only inventory worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=orbitflow
+WorkingDirectory=/opt/orbitflow
+Environment=PYTHONPATH=/opt/orbitflow/src
+ExecStart=/opt/orbitflow/.venv/bin/python -m orbitflow.backend --database data/application/orbitflow.db worker --proxy teleport.example.net:443 --cluster example-cluster --bastion-host example-bastion --bastion-user automation --teleport-key-path /home/orbitflow/.tsh/keys/example/key --teleport-cert-path /home/orbitflow/.tsh/keys/example/key-cert.pub
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=infinity
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Owner installation/start and TLS deployment validation are pending. Unlimited stop
+time allows the read-only batch to drain; an operator hard stop deliberately leaves
+an interrupted job. HTTP service/reverse proxy deployment and complete health/disk
+monitoring remain outstanding. Back up the application database through a consistent
+SQLite backup process together with protected workbook and retained evidence; do
+not copy only the live WAL database file or delete retained runs manually.
+
+Job responses now include `requested`, `completed`, `unfinished`, and
+`collection_state`: `not_started`, `collecting`, `complete`, `incomplete`.
+`completed` counts persisted device outcomes; `failed` counts proven failed device
+outcomes only, never unfinished targets. `requested = completed + unfinished` and
+`completed = succeeded + failed`. `complete` requires normal batch completion,
+all recorded outcomes and no run-level error. A `failed`/`interrupted` job may have
+successful outcomes and unfinished targets; even zero unfinished with a callback
+or finalization error remains `incomplete`. These metadata do not claim projection
+or export completion. Pre-migration jobs have no invented outcome history.
+
+Admin-only `GET /api/v1/inventory-refresh-jobs/{job_id}/events` returns
+`text/event-stream`. Every connection replays at most 1000 committed events and
+closes; EventSource reconnects after the advertised `retry: 1000` milliseconds.
+Pass `Last-Event-ID` to resume strictly after that nonnegative integer cursor.
+Persist event IDs, deduplicate reconnects, and stop reconnecting after obtaining a
+terminal job GET. A cursor above SQLite's signed 64-bit maximum or malformed cursor
+returns 422 `INVALID_EVENT_CURSOR`; unknown job is 404 `JOB_NOT_FOUND`.
+Authorization is checked on every reconnect. An empty replay has only the retry
+line. No network collection is triggered by events GET.
+
+Events use `id`, `event` (`accepted`, `state`, `outcome`, or migration `checkpoint`)
+and JSON `data` fields `event_id`, `kind`, `state`, `completed`, `succeeded`,
+`created_at`. Event records commit in the same transaction as job/outcome changes;
+rollback never publishes them. Fetch the job resource for requested/unfinished,
+error and complete per-device details. Old jobs receive a truthful current-state
+migration checkpoint, not fabricated past events. Cursor IDs are global but replay
+is strictly filtered to the selected job. Client example (Linux; PowerShell uses
+`curl.exe` with the same arguments and a protected cookie jar):
+
+```bash
+curl --no-buffer --cookie /protected/session.cookies \
+  --header 'Last-Event-ID: 0' \
+  'https://backend.example.net/api/v1/inventory-refresh-jobs/JOB_ID/events'
+```
+
+No service start, Teleport login, native Windows test, live device test or fresh
+installation was performed by Codex. Retained inventory-job provenance is not the
+central all-workflow run registry; artifact access/export/cleanup remain unavailable.
+Canonical CLI defaults, target deletion/empty creation, users/groups/device scopes,
+all producer integrations and remaining milestones B–F require same-Issue revision.

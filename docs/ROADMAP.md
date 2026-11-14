@@ -105,3 +105,11 @@ row save remains success-only while explicit engineer persistence executes liter
 Owner evidence confirms ME3600X/ASR920 saves in run 20261026_120437; EdgeSwitch was
 rejected before connection. Fresh EdgeSwitch lab validation remains pending; see
 the [manual correction checks](user_manual/manual-configuration.md#fresh-edgeswitch-correction-validation-owner-only).
+
+
+Issue #170 iteration-6 revision adds an exclusive Linux read-only worker, local
+Teleport readiness gate, bounded queue, durable bounded SSE replay and explicit
+unfinished collection counts. Canonical inventory/default compatibility, scoped
+administration, central run registry and all outstanding B–F functionality remain
+on the same Issue/PR; no delivery or merge readiness is established. See the
+[tracker](architecture/backend-development-tracker.md) for attributed evidence.

@@ -675,6 +675,91 @@
         }
       }
     },
+    "/api/v1/inventory-refresh-jobs/{job_id}/events": {
+      "get": {
+        "summary": "Refresh Job Events",
+        "operationId": "refresh_job_events_api_v1_inventory_refresh_jobs__job_id__events_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded durable SSE replay; reconnect using Last-Event-ID.",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/system/health": {
       "get": {
         "summary": "Health",
@@ -1532,6 +1617,28 @@
           "failed": {
             "type": "integer",
             "title": "Failed"
+          },
+          "requested": {
+            "type": "integer",
+            "title": "Requested"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "unfinished": {
+            "type": "integer",
+            "title": "Unfinished"
+          },
+          "collection_state": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "collecting",
+              "complete",
+              "incomplete"
+            ],
+            "title": "Collection State"
           }
         },
         "type": "object",
@@ -1542,7 +1649,11 @@
           "error_category",
           "outcomes",
           "succeeded",
-          "failed"
+          "failed",
+          "requested",
+          "completed",
+          "unfinished",
+          "collection_state"
         ],
         "title": "InventoryJob"
       },

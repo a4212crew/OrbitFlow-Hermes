@@ -1413,3 +1413,29 @@ job OpenAPI models are present. Workbook errors after publication return explici
 409 PUBLICATION_UNKNOWN for reconciliation. Managed deployed worker/readiness,
 SSE/cancellation, canonical CLI defaults, CRUD/scopes and remaining A–F work are
 still incomplete. No service/live/Windows/fresh-install validation is inferred.
+
+
+Issue #170 iteration-6 published base is
+`e6f8e7a5a60264a5410d62eadaf875fa291f6e70`; the supplied Atlas review reports a
+passing controller full gate without exact count/runtime. The 108-focused and
+1,322-affected worker results above belong to that prior checkpoint; its source
+is published, not uncommitted. No controller pass is inferred for later changes.
+
+The subsequent same-Issue revision adds an explicit exclusive Linux read-only
+inventory worker command with local Teleport readiness, SIGTERM drain and startup
+interruption reconciliation without replay. Managed execution rechecks enabled
+admin authority and workbook membership. Queue admission is bounded. Job responses
+distinguish requested/completed/unfinished targets and incomplete collection from
+proven device failures. Alembic 0006 journals durable lifecycle/outcome events;
+admin-only bounded SSE replay supports Last-Event-ID reconnect without networking.
+A Linux unit example and exact API semantics are in the foundation guide. No unit
+was installed or live transport invoked. Canonical CLI inventory, scoped admin,
+central all-workflow retention/history/cleanup and B–F remain incomplete; this is
+not complete Milestone A or either Delivery. Final test evidence and exact next
+action are recorded in the tracker. Owner first-install, service/TLS, Windows,
+Teleport and device validation remain pending.
+
+Final revision deterministic host gates: **116 focused passed in 21.44s** and
+**1,331 affected-workflow passed in 152.14s** (`-m 'not scale'`, thirteen files).
+The full final-source repository/controller gate remains required. These results
+do not validate all program scope or owner-operated deployment/devices.

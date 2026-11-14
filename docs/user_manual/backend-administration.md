@@ -24,10 +24,10 @@ The optional global `--database PATH` must precede the subcommand. Available
 subcommands are `initialize`, `bootstrap --username NAME`,
 `serve [--host 127.0.0.1] [--port 8000]` and `openapi --output PATH`. Serving uses
 one worker and secure cookies, requires an operator-controlled TLS reverse proxy
-for authentication, and does not trust forwarded client headers. Admin workbook upsert and durable inventory-job queue endpoints exist. A managed
-worker/readiness lifecycle and configuration HTTP endpoints remain unfinished;
+for authentication, and does not trust forwarded client headers. Admin workbook upsert and durable inventory-job queue endpoints exist. An explicit Linux `worker` command, readiness gate and durable SSE replay now exist;
+configuration HTTP endpoints and complete deployment hardening remain unfinished;
 serving alone does not execute queued jobs. See the linked API guide for the
-internal synthetic-tested worker integration and limitations.
+managed-worker command, systemd example, evidence counts, SSE replay and limitations.
 
 See the [foundation operator/API guide](../operations/api/backend-foundation.md)
 for Linux/Windows new-host installation commands (owner validation pending), exact

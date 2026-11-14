@@ -901,6 +901,8 @@ retain their current storage behavior.
 
 Issue #170 same-PR revision adds audited atomic workbook upsert and a durable
 admin inventory-refresh queue whose internal worker uses shared collection into
-SQLite without Excel output. Canonical CLI/reporting defaults, worker deployment,
+SQLite without Excel output. A separate Linux `worker` command adds exclusive
+ownership, Teleport readiness gating, bounded queue and durable SSE replay.
+Canonical CLI/reporting defaults, complete service hardening,
 scopes and the remaining backend milestones are incomplete; see the
 [API guide](docs/operations/api/backend-foundation.md#inventory-job-and-workbook-revision-unreleased).

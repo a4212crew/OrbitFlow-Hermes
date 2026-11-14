@@ -15,9 +15,17 @@ def main(argv=None):
     sub.add_parser('initialize', help='Create or migrate an empty application database')
     account = sub.add_parser('bootstrap', help='Create first admin locally, once')
     account.add_argument('--username', required=True)
-    serve = sub.add_parser('serve', help='Run one backend worker behind a TLS reverse proxy')
+    serve = sub.add_parser('serve', help='Run HTTP behind a TLS reverse proxy; jobs require worker')
     serve.add_argument('--host', default='127.0.0.1')
     serve.add_argument('--port', type=int, default=8000)
+    worker = sub.add_parser('worker', help='Run exclusive Linux read-only inventory worker')
+    worker.add_argument('--workbook', type=Path, default=Path('data/input/devices.xlsx'))
+    for option in ('proxy', 'cluster', 'bastion-host', 'bastion-user'):
+        worker.add_argument('--' + option, required=True)
+    worker.add_argument('--teleport-key-path', type=Path, required=True)
+    worker.add_argument('--teleport-cert-path', type=Path, required=True)
+    worker.add_argument('--tsh-path', default='tsh')
+    worker.add_argument('--config', type=Path, default=Path('orbitflow.toml'))
     schema = sub.add_parser('openapi', help='Write the currently implemented HTTP contract')
     schema.add_argument('--output', required=True, type=Path)
     args = parser.parse_args(argv)
@@ -30,6 +38,23 @@ def main(argv=None):
             if password != confirmation:
                 parser.error('Passwords differ')
             bootstrap(database, args.username, password)
+        elif args.action == 'worker':
+            import signal
+            from threading import Event
+            from orbitflow.config import load_execution_config
+            from orbitflow.transport import TransportConfig
+            from .jobs import InventoryJobs
+            from .worker import run_worker
+            stop = Event()
+            previous = signal.signal(signal.SIGTERM, lambda *_: stop.set())
+            try:
+                run_worker(InventoryJobs(database, args.workbook), TransportConfig(
+                    proxy=args.proxy, cluster=args.cluster, bastion_host=args.bastion_host,
+                    bastion_user=args.bastion_user, teleport_key_path=args.teleport_key_path,
+                    teleport_cert_path=args.teleport_cert_path, tsh_path=args.tsh_path),
+                    execution_config=load_execution_config(args.config), stop=stop)
+            finally:
+                signal.signal(signal.SIGTERM, previous)
         elif args.action in {'serve', 'openapi'}:
             from .api import create_app
             app = create_app(database)

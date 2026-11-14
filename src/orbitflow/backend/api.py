@@ -10,7 +10,7 @@ from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.exceptions import HTTPException
 
@@ -61,6 +61,10 @@ class InventoryJob(BaseModel):
     outcomes: list[JobOutcome]
     succeeded: int
     failed: int
+    requested: int
+    completed: int
+    unfinished: int
+    collection_state: Literal['not_started', 'collecting', 'complete', 'incomplete']
 
 
 class Identity(BaseModel):
@@ -263,10 +267,12 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True, workbo
     @app.post('/api/v1/inventory-refresh-jobs', response_model=InventoryJob, status_code=202)
     async def refresh_job(body: RefreshRequest, request: Request):
         actor = authorize(request, admin=True)
-        from .jobs import InventoryJobs
+        from .jobs import InventoryJobs, QueueFull
         jobs = InventoryJobs(database, workbook, log_root=log_root)
         try:
             job_id = jobs.submit(actor[0], body.management_ips)
+        except QueueFull:
+            raise APIError(503, 'QUEUE_FULL', 'Inventory queue is full; retry later.')
         except (ValueError, OSError):
             raise APIError(422, 'INVALID_TARGETS', 'Select unique authorized workbook targets.')
         return jobs.get(job_id)
@@ -279,6 +285,28 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True, workbo
         if result is None:
             raise APIError(404, 'JOB_NOT_FOUND', 'Inventory refresh job was not found.')
         return result
+
+    @app.get('/api/v1/inventory-refresh-jobs/{job_id}/events', response_class=Response,
+             responses={200: {'content': {'text/event-stream': {}},
+                              'description': 'Bounded durable SSE replay; reconnect using Last-Event-ID.'}})
+    async def refresh_job_events(job_id: str, request: Request):
+        import json
+        from .jobs import InventoryJobs
+        authorize(request, admin=True)
+        jobs = InventoryJobs(database, workbook)
+        if jobs.get(job_id) is None:
+            raise APIError(404, 'JOB_NOT_FOUND', 'Inventory refresh job was not found.')
+        try:
+            cursor = int(request.headers.get('Last-Event-ID', '0'))
+            if cursor < 0 or cursor > 9223372036854775807:
+                raise ValueError()
+        except ValueError:
+            raise APIError(422, 'INVALID_EVENT_CURSOR', 'Use a nonnegative event ID.')
+        events = jobs.events(job_id, cursor)
+        body = 'retry: 1000\n\n' + ''.join(
+            f"id: {item['event_id']}\nevent: {item['kind']}\ndata: {json.dumps(item)}\n\n" for item in events)
+        return Response(body, media_type='text/event-stream',
+                        headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
 
     @app.get('/api/v1/system/health')
     async def health(request: Request):
