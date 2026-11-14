@@ -1,6 +1,6 @@
 # Approved backend API implementation coordination plan
 
-**Status:** Owner-approved master **planning scope** dated 2026-11-14. **No Codex development Issue authorized by this approval; no code or API implemented by this document.**  
+**Status:** Owner-approved backend architecture and **single-development-Issue / single-branch / single-PR delivery plan** (updated 2026-11-14). No new application functionality is implemented by this document. The original Issue #165 was closed unimplemented for documentation reconciliation; a newly authorized replacement Issue will carry the entire scope.  
 Read first: [approved architecture](backend-api-architecture.md), [logging](api-logging-contract.md), [external API consumer guide](../operations/api/README.md), [current state](../CURRENT_STATE.md), [repository rules](../../AGENTS.md) and [Issue governance](../../.agents/ISSUE_CREATION_RULES.md).
 
 ## Delivery boundaries
@@ -9,14 +9,14 @@ Read first: [approved architecture](backend-api-architecture.md), [logging](api-
 
 **Delivery 2 — API Backend Platform**: FastAPI, local authentication/RBAC, device/workbook administration, saved-resource CRUD, durable live jobs/SSE, existing configuration/approval APIs, logging, OpenAPI and deployment.
 
-**Both progress together** as one coordinated backend product; the separate GUI project owns every frontend page and visualization. The frontend agent consumes only released API contracts and current docs; it must not require Python imports, filesystem access or source-code interpretation.
+**Both progress together in the SAME Codex development Issue, SAME controller-managed branch/worktree, and SAME implementation PR**. Phases 1–8 and slices A–F are **internal implementation and verification checkpoints**, not separate GitHub Issues, branches, PRs, or merge gates; the separate GUI project owns every frontend page and visualization. The frontend agent consumes only released API contracts and current docs; it must not require Python imports, filesystem access or source-code interpretation.
 
 ## Decision and implementation principles
 
-- One integrated approved master program **does not waive** one-active-Codex-Issue at a time, focused Issue scope, explicit owner instruction before each development Issue, or explicit owner approval for each PR merge.
-- Vertical slices must offer a usable end-to-end **backend** operation, not a standalone empty schema or route. However, feature-safe implementation order, review and regression gates remain mandatory. Revisions stay with the same authorized Issue/PR.
+- **Owner-approved explicit scope exception:** this integrated backend program is ONE development Issue and ONE final implementation PR, despite the usual preference for small focused Issues. Do not create separate feature Issues, branches or PRs. The one-active-Codex-development-Issue rule and owner-specific Issue authorization/PR merge approval remain binding. Codex must not silently reduce approved functional scope to fit a single run.
+- Internal feature milestones must each offer a usable end-to-end **backend** operation, not standalone empty schemas/routes. Codex may stage and test internal milestones in the *same worktree*, and the controller may publish the one PR before the overall delivery is complete; **published PR != completion or merge readiness**. Atlas evaluates the whole program before recommending the one merge. All corrections and continuing unfinished scope remain on that exact Issue/branch/PR through `codex-revise`; no second development Issue.
 - Codex alone edits code, scripts, tests and executable infrastructure. Atlas owns architecture and may publish reviewable Markdown-only docs. Do not create new documentation-enforcement CI/scripts unless explicitly requested.
-- Before the first authorized Issue: recheck GitHub active Issues/PRs and local controller/pending operator validation; reconcile current docs/source/tests and relevant skill routes. Preserve existing run/spool, CLI/menu, target workbook, transport/Teleport, VLAN/interface/database/compliance, MAC, backups, planning and configuration execution contracts.
+- Before creating the one replacement Issue: recheck GitHub active Issues/PRs and local controller/pending operator validation; reconcile current docs/source/tests and relevant skill routes. Preserve existing run/spool, CLI/menu, target workbook, transport/Teleport, VLAN/interface/database/compliance, MAC, backups, planning and configuration execution contracts.
 - Every slice updates affected API models/OpenAPI, safe logging/diagnostic paths, documented examples, operator guide, test fixtures, month devlog, documentation index and CURRENT_STATE only to accurately report verified implementation. Live validation is owner-controlled.
 
 ## Phase reference (architecture workstreams, not separate nonfunctional deliverables)
@@ -32,10 +32,10 @@ Read first: [approved architecture](backend-api-architecture.md), [logging](api-
 | 7 Planning/execution API | Existing planning, manual and predefined execution/approval/backup/verify/save via secure HTTP | Existing security gates and Unknown semantics remain effective, no auto-replay |
 | 8 Backend hardening | Linux deploy/HTTPS, SQLite backup/restore, storage/log monitoring, API contract tests, docs | External client integration ready; existing Windows/Linux CLI regressions protected |
 
-## Coordinated feature slices / development sequence
+## Internal milestones on ONE issue, branch and PR (not separate deliverables)
 
 **Slice A — Secure device inventory API**  
-Combine Phase 1 canonical SQLite device identity, workbook target authority, Phase 4 minimal FastAPI/auth/RBAC/request logging, Phase 5 device/inventory queries and admin target CRUD, and exact consumer examples. Build migrations and safe bootstrap. Verify same-serial/different-IP; same-IP/replacement; missing serial; ambiguous duplicate workbook IP; first-install empty state; no credential leak; existing JSON compatibility. Full vertical acceptance: authorized client logs in, gets devices/latest inventory, admin adjusts a target, live inventory refresh through a supported job and retrieves saved facts; CLI inventory/reporting still work. If safe scope requires splitting into internal code tasks, keep one authorized active Issue at a time and do not claim feature delivery until the complete slice works.
+Combine Phase 1 canonical SQLite device identity, workbook target authority, Phase 4 minimal FastAPI/auth/RBAC/request logging, Phase 5 device/inventory queries and admin target CRUD, and exact consumer examples. Build migrations and safe bootstrap. Verify same-serial/different-IP; same-IP/replacement; missing serial; ambiguous duplicate workbook IP; first-install empty state; no credential leak; existing JSON compatibility. Full vertical acceptance: authorized client logs in, gets devices/latest inventory, admin adjusts a target, live inventory refresh through a supported job and retrieves saved facts; CLI inventory/reporting still work. If safe scope requires smaller coding steps, keep all work under the same active Issue/worktree/PR; neither milestone completion nor a PR created by the controller constitutes final delivery.
 
 **Slice B — Interface/VLAN state and jobs**  
 Publish normalized actual interface records and distinct VLAN objects/forwarding profiles with `bridge_domain_id` public field; preserve exact QinQ, EVC, bridge-domain, VSI and ALL/NONE semantics. Full/scoped capture completeness metadata, per-capability outcomes. Add saved-state GET, read-only collection POST/job, SSE progress, stable errors and fixtures. Verify 1,500-device synthetic runs and failed device/capability isolation where existing scale tests support it.
@@ -52,7 +52,7 @@ Expose current guarded planning, drafts, approvals, manual and predefined execut
 **Slice F — Backend release hardening**  
 Harden managed single-host deployment, TLS proxy trust, SQLite WAL/backup/restore/migration and disk/log retention strategy; cross-platform CLI regression, 401/403/409/422/503/500 cases, auth/CSRF, concurrency, restart recovery, database corruption, logging failures and performance. Publish versioned OpenAPI and complete API consumer package with tested samples and vendor limitations.
 
-The order may be adjusted only to honor genuine dependencies while retaining complete backend slice outcomes and governing one-issue queue.
+The order may be adjusted only for genuine dependencies. **All six milestones, all eight phase capabilities and their integrated tests/documentation remain required in the single PR.** The usual controller full deterministic test gate is necessary but not sufficient to declare completion; Atlas must audit the entire acceptance matrix. No live-device/Teleport validation is implied by mocks. When the controller returns after one Codex invocation, remaining milestones/defects must be carried by the documented same-Issue review/revision mechanism, and no new PR opened.
 
 ## System-wide acceptance requirements
 
@@ -71,10 +71,14 @@ The order may be adjusted only to honor genuine dependencies while retaining com
 
 ## Coordination gates
 
-**Architecture/docs (current):** Atlas documentation-only branch and reviewable PR. Owner approval of master design authorizes recording decisions, **not development Issue creation, merge or device configuration**.
+**Architecture/docs (current):** Owner authorized this documentation-only reconciliation and its merge before recreating the development Issue. This documentation PR is separate from the **one Codex implementation PR**; it does not implement application functionality or authorize production device configuration.
 
-**Before each Codex Issue:** explicit owner instruction; verify zero competing active development work including PR review/operator validation; check source/skills/docs; create focused `codex-task` Issue following current controller instructions. Do not batch-create all Issues.
+**Before the replacement Codex Issue:** explicit owner authorization (given for this sequence); verify no active competing development task/PR; check source/skills/docs; create the **one full-scope** `codex-task` Issue per repository controller rules, documenting this owner-approved exception to normal focused-Issue sizing. Do not create additional development Issues for internal phases.
 
-**After each Codex PR/revision:** Atlas validates source and tests, provides exact automated and operator/Linux/Windows commands, reviews API examples/OpenAPI/logging/doc completeness, requests same-Issue revisions if required. Owner performs live validation; owner specifically approves the identified PR before merge.
+**After each controller publication/revision of the one PR:** Atlas validates source and tests, reports **which milestones remain**, provides exact automated and owner-operated Linux/Windows/live commands, checks API examples/OpenAPI/logging/doc completeness, and requests same-Issue revisions until full acceptance. Codex/controller runs the entire deterministic pytest suite before each publish; passing synthetic tests cannot replace owner live validation. Owner performs live validation; owner specifically approves the identified PR before merge.
 
 **Frontend handoff:** Only after an endpoint is implemented and validated, its released OpenAPI and API guide become the actual frontend integration authority. Planning examples remain explicitly illustrative.
+
+## Single-PR operational continuity checklist
+
+After each Codex iteration, Atlas must update the [backend development tracker](backend-development-tracker.md) through a safe Markdown-only change **only if there is no conflicting active Codex file edit**; otherwise require its update within the same Codex PR/revision. Track Issue/PR, active branch, phases 1–8, internal milestones A–F, tests, documented public API scenarios, pending operator validation, blockers, and **the exact next controller/operator instruction**. Never silently declare the one PR ready while any approved capability lacks tests/documentation. Do not infer local controller/worktree state from GitHub. The user is not required to switch branches or combine PRs manually.
