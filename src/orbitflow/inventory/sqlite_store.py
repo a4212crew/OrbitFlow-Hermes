@@ -25,6 +25,12 @@ class SqliteInventoryStore:
                          connection.exec_driver_sql('SELECT facts FROM devices ORDER BY device_id'))
 
     def reconcile(self, observed):
+        """Return committed latest facts and reconciliation events.
+
+        The returned context includes preserved newer attempt metadata. It is
+        not necessarily the supplied capture; callers executing against a live
+        session must reject a superseded capture rather than switch endpoints.
+        """
         if observed.collection_status != 'success':
             raise ValueError('Only successful identity observations can reconcile')
         with self.database.transaction() as connection:
@@ -102,7 +108,7 @@ class SqliteInventoryStore:
                                        (observed.management_ip, device_id, observed.last_collection_attempt.isoformat(), 'success', ''))
             for category in events:
                 connection.exec_driver_sql('INSERT INTO identity_events(device_id, category) VALUES (?, ?)', (device_id, category))
-            return context, tuple(events)
+            return saved, tuple(events)
 
     def record_failure(self, management_ip, attempted_at, error):
         """Record a safe attempt against only the current proven address owner.

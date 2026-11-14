@@ -895,4 +895,6 @@ Run evidence and offline recovery: [SQLite processing and timing](docs/user_manu
 Issue #170 backend work is in progress in this worktree. The unreleased
 [backend foundation](docs/operations/api/backend-foundation.md) provides explicit
 SQLite identity/projection services, local auth and typed admin saved-resource HTTP routes; the integrated Deliveries 1/2
-remain incomplete. Existing CLI workflows retain their current storage behavior.
+remain incomplete. SQLite reconciliation returns committed facts; live resolution
+rejects superseded captures before capability execution. Existing CLI workflows
+retain their current storage behavior.

@@ -540,12 +540,80 @@ def test_delayed_success_preserves_newer_failure_attempt(database):
     failure_time = original.last_collection_attempt + timedelta(seconds=3)
     store.record_failure(original.management_ip, failure_time, 'private')
     middle = original.last_successful_collection + timedelta(seconds=1)
-    store.reconcile(replace(original, hostname='updated', last_successful_collection=middle,
-                            last_collection_attempt=middle))
+    returned, _ = store.reconcile(replace(original, hostname='updated', last_successful_collection=middle,
+                                         last_collection_attempt=middle))
     saved = store.contexts()[0]
+    assert returned == saved
     assert saved.device_id == first.device_id
     assert saved.hostname == 'updated'
     assert saved.last_successful_collection == middle
     assert saved.last_collection_attempt == failure_time
     assert saved.collection_status == 'failed'
     assert saved.collection_error == 'COLLECTION_FAILED'
+
+
+@pytest.mark.parametrize('offset', [-1, 0])
+def test_reconcile_returns_committed_facts_for_superseded_capture(database, offset):
+    from datetime import timedelta
+    store = SqliteInventoryStore(database)
+    current = context()
+    latest, _ = store.reconcile(current)
+    stale = replace(current, hostname='obsolete', platform='cisco_xr',
+                    management_ip='192.0.2.99',
+                    last_successful_collection=current.last_successful_collection + timedelta(seconds=offset),
+                    last_collection_attempt=current.last_collection_attempt + timedelta(seconds=offset))
+    returned, _ = store.reconcile(stale)
+    assert returned == store.contexts()[0]
+    assert returned.hostname == latest.hostname
+    assert returned.platform == latest.platform
+    assert returned.management_ip == latest.management_ip
+    assert returned.last_successful_collection == latest.last_successful_collection
+
+
+@pytest.mark.parametrize('kind', ['older', 'equal', 'newer_failure'])
+def test_resolver_rejects_superseded_context_before_capability_use(database, kind):
+    from datetime import timedelta
+    from orbitflow.inventory.resolver import DeviceInventoryResolver, SupersededInventoryError
+
+    class Runner:
+        prompt = 'edge#'
+        closed = False
+        def run_command(self, command, timeout=10):
+            return {'show version': 'Cisco IOS Software, Version 15.2\nedge uptime is 4 days\nWS-C3750X',
+                    'show inventory': 'NAME: chassis\nPID: WS-C3750X-48T-S, VID: V02\nSN: TESTSERIAL'}[command]
+        def close(self):
+            self.closed = True
+
+    store = SqliteInventoryStore(database)
+    now = context().last_successful_collection
+    runner = Runner()
+    resolver = DeviceInventoryResolver(store, clock=lambda: now, runner_factory=lambda _: runner)
+    first = resolver.resolve(object(), management_ip='192.0.2.1')
+    if kind == 'newer_failure':
+        store.record_failure(first.management_ip, now + timedelta(seconds=2), 'private')
+        capture_time = now + timedelta(seconds=1)
+    else:
+        later = now + timedelta(seconds=2)
+        store.reconcile(replace(first, hostname='current', platform='cisco_xr',
+                                management_ip='192.0.2.2', last_successful_collection=later,
+                                last_collection_attempt=later))
+        capture_time = later if kind == 'equal' else now + timedelta(seconds=1)
+    resolver._clock = lambda: capture_time
+    runner.closed = False
+    with pytest.raises(SupersededInventoryError, match='recollection required'):
+        resolver.resolve(object(), management_ip='192.0.2.1')
+    assert runner.closed
+    saved = store.contexts()[0]
+    if kind == 'newer_failure':
+        assert saved.last_collection_attempt == now + timedelta(seconds=2)
+        assert saved.collection_status == 'failed'
+    else:
+        assert saved.hostname == 'current'
+        assert saved.platform == 'cisco_xr'
+        assert saved.management_ip == '192.0.2.2'
+        assert saved.collection_status == 'success'
+    with database.engine.connect() as connection:
+        # Supersession is not a failed device collection and adds no failure attempt.
+        failures = connection.exec_driver_sql(
+            "SELECT count(*) FROM inventory_attempts WHERE status='failed'").scalar_one()
+        assert failures == (1 if kind == 'newer_failure' else 0)

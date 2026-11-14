@@ -8,9 +8,9 @@ complete either delivery, any complete internal milestone, or the acceptance mat
 ## Current coordination snapshot
 
 - Active task: Issue **#170**, branch `codex/issue-170`, isolated worktree `issue-170`.
-- Atlas iteration-2 reviewed / published PR #171 head and this revision starting
-  HEAD: `50060ed5866df0711e889fd3392a0edbae6acec3`. The previously unpublished
-  revision is now published, per the supplied review. Only subsequent changes
+- Atlas iteration-3 reviewed / published PR #171 head and this revision starting
+  HEAD: `97740ac1c6d233b0fdad7ca4c9c179d3bd8f3af9`. The iteration-3 identity
+  revision is published, per the supplied review. Only subsequent changes
   in this worktree are uncommitted; Git/PR lifecycle belongs to the controller.
 - Existing controller-managed PR: **#171**, as identified by the supplied Atlas
   review. This revision preserves that PR and Issue #170. No GitHub state was
@@ -48,7 +48,31 @@ complete either delivery, any complete internal milestone, or the acceptance mat
 
 ## Test evidence
 
-### Iteration-2 publication recovery and current identity revision
+### Published iteration-3 controller evidence and current return-contract revision
+
+The supplied Atlas iteration-3 review reports a **passing controller deterministic
+suite** for published head `97740ac1c6d233b0fdad7ca4c9c179d3bd8f3af9`.
+Exact command, count and runtime were not supplied; no independent GitHub
+check-run artifacts were reported. This is controller-reported evidence for that
+head, not a gate for subsequent uncommitted changes or delivery acceptance.
+The failed worker full gate below remains historical evidence for iteration 3.
+
+Current source returns the committed SQLite context rather than a superseded
+capture. The resolver raises `SupersededInventoryError` (a `DeviceInventoryError`)
+when committed facts or attempt metadata differ from its capture, preventing
+capability/report callers from continuing with obsolete or mismatched session
+facts. Identity/address history differences alone are allowed. Supersession does
+not create a false failed-collection attempt. This fixes the additional Atlas
+contract finding; milestone A and all outstanding A–F requirements remain open.
+
+- Worker focused gate: `PYTHONPATH=src python -m pytest -q tests/test_backend_foundation.py tests/test_device_inventory.py tests/test_logging.py`:
+  **71 passed in 13.69s**, host virtualenv, synthetic/offline.
+- Worker affected-workflow gate: `PYTHONPATH=src python -m pytest -q -m 'not scale' tests/test_backend_foundation.py tests/test_device_inventory.py tests/test_logging.py tests/test_inventory_refresh.py tests/test_device_reporting.py tests/test_configuration_backup.py tests/test_capability_context.py tests/test_shared_cli.py tests/test_mac_lookup.py tests/test_vlan_compliance.py tests/test_manual_configuration.py tests/test_configuration_execution.py tests/test_configuration_v2_approved_services.py`:
+  **1,314 passed in 153.49s (2:33)**, no network/device operations.
+- Full final-source controller gate is **pending** for the uncommitted revision;
+  the published iteration-3 controller pass does not validate these new changes.
+
+### Iteration-2 publication recovery and published iteration-3 identity revision
 
 The supplied Atlas review records owner validation of published head
 `50060ed5866df0711e889fd3392a0edbae6acec3`: `PYTHONPATH=src python -m pytest -q`
@@ -59,7 +83,7 @@ final gate was not rerun during that one-time publication recovery. Earlier
 worker failures below remain historical evidence, not the current published
 head's validation status. Functional completion is still absent.
 
-Current uncommitted identity revision: serial enrichment requires the sole
+Published iteration-3 identity revision: serial enrichment requires the sole
 historical candidate to be the current address owner, with matching vendor and
 a strictly newer capture. Historical-only/reassigned/ambiguous/stale paths cannot
 reuse an unresolved ID. Verified serial matches update facts independently of
@@ -67,16 +91,17 @@ address assignment time; stale/equal facts cannot regress the latest snapshot,
 and a delayed success preserves newer failure-attempt metadata. This change does
 not make the adapter canonical or complete milestone A.
 
-- Focused host gate: `PYTHONPATH=src python -m pytest -q tests/test_backend_foundation.py tests/test_device_inventory.py tests/test_logging.py`:
+- Published iteration-3 focused host gate: `PYTHONPATH=src python -m pytest -q tests/test_backend_foundation.py tests/test_device_inventory.py tests/test_logging.py`:
   **66 passed in 13.58s**, synthetic/offline only.
-- Current-source worker full gate: `PYTHONPATH=src python -m pytest -q`:
+- Historical iteration-3 worker full gate: `PYTHONPATH=src python -m pytest -q`:
   **3,924 passed, 25 failed in 1010.80s (16:50)**. All failed IDs are in the
   same orchestration temp-root safety/cascade family: seven codex-runner,
   seventeen controller and one lifecycle test. The guard rejects supplied
   `/tmp/orbitflow-issue-170-codex-0v2owvhu` as Git-contained. No guard, Git marker,
   orchestration code or test was changed. This worker gate **failed**; the owner
-  pass above does not apply to these later changes. The controller must run its
-  full gate with a permitted external non-Git temp root before normal publication.
+  iteration-2 pass does not apply to it. The supplied iteration-3 review now
+  reports a subsequent controller pass for published head `97740ac`, as recorded
+  above; count/runtime were not supplied.
 - Current `git diff --check` and modified-document local file-link checks pass.
 
 
@@ -147,7 +172,7 @@ No GUI or production device operations were performed.
 ## Exact next action
 
 Continue implementation on **Issue #170 / `codex/issue-170` / the same controller PR**.
-For the next normal publication of **PR #171**, the controller must run its full test gate using
+For this uncommitted return-contract revision of **PR #171**, the controller must run its full test gate using
 an external non-Git temp root. `/var/tmp` has no observed Git ancestor, but is
 outside this sandbox's writable roots; do not bypass sandbox permissions or
 remove `/tmp/.git`. On an operator host where `/var/tmp` is writable, use

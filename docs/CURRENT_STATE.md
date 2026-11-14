@@ -1367,3 +1367,14 @@ and their cascades; the supplied `/tmp/orbitflow-issue-170-codex-0v2owvhu` is
 rejected as Git-contained. No orchestration guard or Git marker was changed.
 This is a failed worker gate. The controller still needs a permitted external
 non-Git temp root and a full passing gate for these later changes.
+
+
+Issue #170 / PR #171 iteration-3 publication: the supplied Atlas review reports
+a passing controller deterministic suite for `97740ac1c6d233b0fdad7ca4c9c179d3bd8f3af9`.
+Exact count/runtime were not supplied; the failed worker gate above remains
+historical evidence. The subsequent uncommitted return-contract fix makes SQLite
+reconciliation return committed facts. The resolver rejects superseded captures
+with `SupersededInventoryError` before subsequent capability/report use, preserving
+newer attempt metadata without recording a false collection failure. This does
+not make SQLite canonical or complete milestone A. All remaining A–F requirements
+and owner validations remain pending; see the tracker for current test evidence.

@@ -50,3 +50,12 @@ See the [audit and owner validation steps](../operations/issue-162-processing-au
 ## Shared run processing (Issue #162)
 
 New applicable run results use direct run-specific SQLite persistence and sanitized stage timing. Existing inputs, arguments, menus and public outputs remain unchanged; explicit historical recovery never recollects. See the [processing/recovery guide](run-processing.md) for storage, retention, timing fields, Linux/Windows checks and limitations.
+
+
+For callers using the explicit SQLite inventory adapter, a concurrent newer
+observation can supersede an identity capture. The resolver then raises
+`SupersededInventoryError` (a `DeviceInventoryError`) and stops that device's
+processing rather than using obsolete hostname/platform/address facts. Saved
+latest facts and newer attempt metadata remain intact. Request a new explicit
+collection after investigating concurrent runs; this is not an instruction to
+retry configuration. The CLI still uses its existing JSON store at this checkpoint.

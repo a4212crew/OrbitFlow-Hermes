@@ -26,6 +26,15 @@ remains the scope authority.
   ownership: delayed captures cannot reclaim a newer assignment or regress newer
   stable facts. Equal capture times preserve the first committed facts/assignment.
   New stable facts can publish while a later failed attempt remains visible.
+  `reconcile` returns `(committed_context, events)`, including preserved newer
+  facts and attempt metadata, rather than the superseded capture. For live use,
+  `DeviceInventoryResolver.resolve` requires the committed facts/attempt metadata
+  to match its capture (assigned ID/address history may differ). Otherwise it
+  raises `SupersededInventoryError`, a `DeviceInventoryError` subclass exported
+  from `orbitflow.inventory`. Stop that device's capability/report work and
+  request a new explicit collection; never switch an established session to the
+  saved management IP/platform or automatically retry configuration. Supersession
+  retains success evidence and does not record a false failed collection.
   Failure preserves good facts and stores fixed `COLLECTION_FAILED`, ignoring
   arbitrary error text. Current address ownership is recorded transactionally with
   successful identity facts and attempt history. Failures affect only that owner;
