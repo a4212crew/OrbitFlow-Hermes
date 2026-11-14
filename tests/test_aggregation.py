@@ -202,13 +202,18 @@ def test_reporting_stage_integration_and_isolated_failure(tmp_path, monkeypatch,
     path = reporting.run_report(targets, CONFIG, inventory_path=tmp_path/'inventory.json', reports_dir=tmp_path/'reports', log_root=tmp_path/'logs', output=StringIO())
     book = load_workbook(path)
     rows = list(book['Interfaces'].values)[1:]
-    assert len(rows) == 2 and calls == ['192.0.2.1', '192.0.2.2']
+    # Concurrent collection may run in either order; workbook rows follow input order.
+    assert sorted(calls) == ['192.0.2.1', '192.0.2.2']
+    assert [row[1] for row in rows] == ['192.0.2.1', '192.0.2.2']
     assert rows[1][5:8] == ('Yes', 'Child', 'Po1')
     errors = list(book['Run_Errors'].values)[1:]
     assert len(errors) == int(failed)
     if failed:
-        assert errors[0][2] == 'aggregation'
+        assert errors[0][0] == '192.0.2.1'
+        assert errors[0][2:4] == ('aggregation', 'ValueError')
         assert rows[0][5:8] == (None, None, None)
+    else:
+        assert rows[0][5:8] == ('Yes', 'Child', 'Po1')
     book.close()
 
 

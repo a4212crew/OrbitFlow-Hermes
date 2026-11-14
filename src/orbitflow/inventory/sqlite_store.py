@@ -1,6 +1,7 @@
 """Explicit SQLite inventory adapter; legacy JSON path contracts stay intact."""
 import json
 from dataclasses import replace
+from datetime import datetime
 from uuid import uuid4
 
 from orbitflow.backend.database import ApplicationDatabase
@@ -33,6 +34,10 @@ class SqliteInventoryStore:
                        _serial_key(item['vendor'], item['serial_number']) == key]
             if len(matches) > 1:
                 raise ValueError('Ambiguous verified physical identity')
+            prior_at_ip = [item for item in devices
+                           if observed.management_ip in item['observed_management_ips']]
+            discovery = (prior_at_ip[0] if key and len(prior_at_ip) == 1
+                         and not prior_at_ip[0]['serial_number'].strip() else None)
             events = []
             if matches:
                 previous = matches[0]
@@ -40,6 +45,10 @@ class SqliteInventoryStore:
                 ips = tuple(dict.fromkeys((*previous['observed_management_ips'], observed.management_ip)))
                 if observed.management_ip not in previous['observed_management_ips']:
                     events.append('management_ip_changed')
+            elif discovery:
+                device_id = discovery['device_id']
+                ips = tuple(dict.fromkeys((*discovery['observed_management_ips'], observed.management_ip)))
+                events.append('serial_number_discovered')
             else:
                 device_id = self._id_factory()
                 ips = (observed.management_ip,)
@@ -55,17 +64,45 @@ class SqliteInventoryStore:
             context = replace(observed, device_id=device_id, observed_management_ips=ips)
             connection.exec_driver_sql('INSERT INTO devices VALUES (?, ?) ON CONFLICT(device_id) DO UPDATE SET facts=excluded.facts',
                                        (device_id, json.dumps(_serialize(context))))
+            # Historical address membership is evidence, not current ownership.
+            # An out-of-order capture cannot reclaim a newer address assignment.
+            owner = connection.exec_driver_sql(
+                'SELECT observed_at FROM device_addresses WHERE management_ip=?',
+                (observed.management_ip,)).first()
+            captured_at = observed.last_successful_collection
+            if owner is None or captured_at > datetime.fromisoformat(owner[0]):
+                connection.exec_driver_sql(
+                    'INSERT INTO device_addresses VALUES (?, ?, ?) ON CONFLICT(management_ip) '
+                    'DO UPDATE SET device_id=excluded.device_id, observed_at=excluded.observed_at',
+                    (observed.management_ip, device_id, captured_at.isoformat()))
+            connection.exec_driver_sql('INSERT INTO inventory_attempts '
+                                       '(management_ip, device_id, attempted_at, status, error_code) VALUES (?, ?, ?, ?, ?)',
+                                       (observed.management_ip, device_id, observed.last_collection_attempt.isoformat(), 'success', ''))
             for category in events:
                 connection.exec_driver_sql('INSERT INTO identity_events(device_id, category) VALUES (?, ?)', (device_id, category))
             return context, tuple(events)
 
     def record_failure(self, management_ip, attempted_at, error):
-        # Public error text is never trusted as safe persisted diagnostic data.
+        """Record a safe attempt against only the current proven address owner.
+
+        Historical address references and ambiguous pre-migration state do not
+        establish ownership. Unknown failures remain address-level attempts.
+        Late failures never replace newer attempt metadata or assignments.
+        Arbitrary exception text is deliberately discarded.
+        """
         with self.database.transaction() as connection:
-            rows = connection.exec_driver_sql('SELECT device_id, facts FROM devices').all()
-            for device_id, facts in rows:
-                raw = json.loads(facts)
-                if management_ip in raw['observed_management_ips']:
+            owner = connection.exec_driver_sql(
+                'SELECT a.device_id, a.observed_at, d.facts FROM device_addresses a '
+                'JOIN devices d ON d.device_id=a.device_id WHERE a.management_ip=?',
+                (management_ip,)).first()
+            device_id = None
+            if owner and attempted_at >= datetime.fromisoformat(owner[1]):
+                device_id = owner[0]
+                raw = json.loads(owner[2])
+                if attempted_at >= datetime.fromisoformat(raw['last_collection_attempt']):
                     raw.update(last_collection_attempt=attempted_at.isoformat(), collection_status='failed',
                                collection_error='COLLECTION_FAILED')
                     connection.exec_driver_sql('UPDATE devices SET facts=? WHERE device_id=?', (json.dumps(raw), device_id))
+            connection.exec_driver_sql('INSERT INTO inventory_attempts '
+                                       '(management_ip, device_id, attempted_at, status, error_code) VALUES (?, ?, ?, ?, ?)',
+                                       (management_ip, device_id, attempted_at.isoformat(), 'failed', 'COLLECTION_FAILED'))

@@ -98,6 +98,8 @@ async def _auth_flow(database, tmp_path):
     await client.aclose()
     logs = list((tmp_path / 'logs').rglob('access.log'))
     records = [json.loads(line) for line in logs[0].read_text().splitlines()]
+    assert len(records) == 20
+    records = [record for record in records if record['event'] == 'request_completed']
     assert len(records) == 10
     assert records[1]['route'] == '[unmatched]'
     assert records[0]['request_id'] == responses[0].headers['X-Request-ID']
@@ -283,3 +285,153 @@ def test_unresolved_identity_cannot_publish(database):
         ProjectionService(database).publish(Capture('run1', device.device_id, 'interfaces', datetime.now(timezone.utc)))
     with pytest.raises(ValueError, match='successful'):
         SqliteInventoryStore(database).reconcile(replace(context(), collection_status='failed'))
+
+
+def test_serial_discovery_preserves_identity_and_rejects_ambiguous_history(database):
+    store = SqliteInventoryStore(database)
+    unresolved, _ = store.reconcile(context(''))
+    verified, events = store.reconcile(context())
+    assert verified.device_id == unresolved.device_id
+    assert events == ('serial_number_discovered',)
+    assert len(store.contexts()) == 1
+    # Repeated unresolved observations are intentionally distinct. Discovery at
+    # their shared historical address must not guess which identity to enrich.
+    a, _ = store.reconcile(context('', '192.0.2.2'))
+    b, _ = store.reconcile(context('', '192.0.2.2'))
+    c, events = store.reconcile(context('new-serial', '192.0.2.2'))
+    assert len({a.device_id, b.device_id, c.device_id}) == 3
+    assert 'serial_number_discovered' not in events
+
+
+def test_failure_belongs_only_to_current_address_owner(database):
+    from datetime import timedelta
+    store = SqliteInventoryStore(database)
+    old, _ = store.reconcile(context())
+    replacement, _ = store.reconcile(context('replacement'))
+    later = replacement.last_collection_attempt + timedelta(seconds=1)
+    store.record_failure(old.management_ip, later, 'password=never-persist')
+    saved = {item.device_id: item for item in store.contexts()}
+    assert saved[old.device_id] == old
+    assert saved[replacement.device_id].collection_status == 'failed'
+    assert saved[replacement.device_id].last_successful_collection == replacement.last_successful_collection
+    # A late failure from before the reassignment has no proven device owner.
+    store.record_failure(old.management_ip, old.last_collection_attempt, 'private')
+    store.record_failure('192.0.2.99', later, 'private')
+    with database.engine.connect() as connection:
+        attempts = connection.exec_driver_sql(
+            "SELECT device_id, error_code FROM inventory_attempts WHERE status='failed' ORDER BY attempt_id").all()
+    assert attempts == [(replacement.device_id, 'COLLECTION_FAILED'),
+                        (None, 'COLLECTION_FAILED'), (None, 'COLLECTION_FAILED')]
+    assert 'never-persist' not in database.path.read_bytes().decode(errors='ignore')
+
+
+def test_stale_capture_cannot_reclaim_address_ownership(database):
+    from datetime import timedelta
+    store = SqliteInventoryStore(database)
+    recent = context('replacement')
+    replacement, _ = store.reconcile(recent)
+    stale = replace(context('old'), last_successful_collection=recent.last_successful_collection - timedelta(days=1))
+    old, _ = store.reconcile(stale)
+    store.record_failure(recent.management_ip, recent.last_collection_attempt + timedelta(seconds=1), 'ignored')
+    saved = {item.device_id: item for item in store.contexts()}
+    assert saved[old.device_id].collection_status == 'success'
+    assert saved[replacement.device_id].collection_status == 'failed'
+
+
+def test_identity_address_and_attempt_commit_atomically(database):
+    with database.transaction() as connection:
+        connection.exec_driver_sql("CREATE TRIGGER deny_attempt BEFORE INSERT ON inventory_attempts BEGIN SELECT RAISE(ABORT, 'denied'); END")
+    store = SqliteInventoryStore(database)
+    with pytest.raises(Exception):
+        store.reconcile(context())
+    assert store.contexts() == ()
+    with database.engine.connect() as connection:
+        assert connection.exec_driver_sql('SELECT count(*) FROM device_addresses').scalar_one() == 0
+        assert connection.exec_driver_sql('SELECT count(*) FROM identity_events').scalar_one() == 0
+
+
+def test_post_commit_log_failure_preserves_login_and_logout(database, monkeypatch, tmp_path):
+    from contextlib import contextmanager
+    import orbitflow.backend.api as api
+    bootstrap(database, 'admin', 'a-test-password-123')
+    original = api.module_logger
+    @contextmanager
+    def intermittent(module, operation, **kwargs):
+        with original(module, operation, **kwargs) as (logger, path):
+            class Proxy:
+                def info(self, message, **extra):
+                    if message != 'request_started':
+                        raise OSError('private-failure')
+                    logger.info(message, **extra)
+            yield Proxy(), path
+    monkeypatch.setattr(api, 'module_logger', intermittent)
+    async def scenario():
+        app = create_app(database, secure_cookies=False, log_root=tmp_path / 'logs')
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            response = await client.post('/api/v1/auth/login', json={'username': 'admin', 'password': 'a-test-password-123'})
+            assert response.status_code == 200
+            assert response.headers['X-Logging-Status'] == 'degraded'
+            assert 'orbitflow' in client.cookies
+            csrf = response.json()['csrf_token']
+            assert (await client.get('/api/v1/auth/me')).status_code == 200
+            response = await client.post('/api/v1/auth/logout', headers={'X-CSRF-Token': csrf})
+            assert response.status_code == 204
+            assert response.headers['X-Logging-Status'] == 'degraded'
+            assert (await client.get('/api/v1/auth/me')).status_code == 401
+        with database.engine.connect() as connection:
+            actions = connection.exec_driver_sql('SELECT action FROM audit_events').scalars().all()
+            assert 'login' in actions and 'logout' in actions
+            assert 'access_log_unavailable' in actions and 'authentication_log_unavailable' in actions
+            assert connection.exec_driver_sql('SELECT count(*) FROM sessions').scalar_one() == 0
+    asyncio.run(scenario())
+
+
+def test_saved_resource_http_is_offline_and_preserves_scope_provenance(database, tmp_path, monkeypatch):
+    from datetime import timedelta
+    from orbitflow.backend.projection import Capture, ProjectionService
+    from orbitflow.models import InterfaceRecord, InterfaceVlanObservation, VlanObject
+    import orbitflow.transport as transport
+    def forbidden(*args, **kwargs):
+        pytest.fail('Saved GET attempted transport')
+    monkeypatch.setattr(transport, 'connect_device', forbidden)
+    bootstrap(database, 'admin', 'test-password-only')
+    device, _ = SqliteInventoryStore(database).reconcile(context())
+    now = device.last_successful_collection
+    projection = ProjectionService(database)
+    interface = InterfaceRecord('edge', '192.0.2.1', 'cisco_ios', 'Gi1', 'uplink', 'up', 'up', now)
+    projection.publish(Capture('run-1', device.device_id, 'interfaces', now, (interface,)))
+    projection.publish(Capture('run-1', device.device_id, 'forwarding', now,
+                               (InterfaceVlanObservation('Gi1', tagged_vlans='ALL', bridge_domains=('named-domain',)),)))
+    projection.publish(Capture('run-1', device.device_id, 'vlan_objects', now,
+                               (VlanObject('bridge_domain', 'named-domain'),)))
+    # Failed collection retains prior successful facts with a separate attempt.
+    projection.publish(Capture('run-2', device.device_id, 'interfaces', now + timedelta(seconds=1), success=False))
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(database, secure_cookies=False, log_root=tmp_path / 'logs')), base_url='http://test') as client:
+            prefix = f'/api/v1/devices/{device.device_id}'
+            assert (await client.get(prefix + '/interfaces')).status_code == 401
+            await client.post('/api/v1/auth/login', json={'username': 'admin', 'password': 'test-password-only'})
+            assert (await client.get(prefix)).json()['device_id'] == device.device_id
+            response = await client.get(prefix + '/interfaces')
+            assert response.status_code == 200
+            assert response.json()['items'][0]['port_name'] == 'Gi1'
+            assert response.json()['items'][0]['source_run_id'] == 'run-1'
+            assert response.json()['attempts'][0]['status'] == 'failed'
+            result = (await client.get(prefix + '/forwarding')).json()
+            assert result['items'][0]['tagged_vlans'] == 'ALL'
+            assert result['items'][0]['bridge_domains'] == ['named-domain']
+            result = (await client.get(prefix + '/vlan-objects')).json()
+            assert result['items'][0]['bridge_domain_id'] == 'named-domain'
+            assert 'domain_id' not in result['items'][0]
+            # Authoritative empty is distinct from never collected.
+            other, _ = SqliteInventoryStore(database).reconcile(context('other', '192.0.2.2'))
+            empty_prefix = f'/api/v1/devices/{other.device_id}'
+            result = (await client.get(empty_prefix + '/interfaces')).json()
+            assert result == {'data_available': False, 'items': [], 'scopes': [], 'attempts': []}
+            projection.publish(Capture('empty-run', other.device_id, 'interfaces', now))
+            result = (await client.get(empty_prefix + '/interfaces')).json()
+            assert result['data_available'] is True and result['items'] == []
+            assert result['scopes'][0]['complete_for_scope'] is True
+            response = await client.get('/api/v1/devices/missing/interfaces')
+            assert response.status_code == 404 and response.json()['error']['code'] == 'DEVICE_NOT_FOUND'
+    asyncio.run(scenario())

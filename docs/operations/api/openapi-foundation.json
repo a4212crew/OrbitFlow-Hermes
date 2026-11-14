@@ -393,10 +393,468 @@
           }
         }
       }
+    },
+    "/api/v1/devices/{device_id}": {
+      "get": {
+        "summary": "Device",
+        "operationId": "device_api_v1_devices__device_id__get",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceContext"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}/interfaces": {
+      "get": {
+        "summary": "Interfaces",
+        "operationId": "interfaces_api_v1_devices__device_id__interfaces_get",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedObservation_SavedInterface_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}/forwarding": {
+      "get": {
+        "summary": "Forwarding",
+        "operationId": "forwarding_api_v1_devices__device_id__forwarding_get",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedObservation_SavedForwarding_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{device_id}/vlan-objects": {
+      "get": {
+        "summary": "Vlan Objects",
+        "operationId": "vlan_objects_api_v1_devices__device_id__vlan_objects_get",
+        "parameters": [
+          {
+            "name": "device_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Device Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedObservation_SavedVlanObject_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "DeviceContext": {
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "title": "Device Id"
+          },
+          "management_ip": {
+            "type": "string",
+            "title": "Management Ip"
+          },
+          "observed_management_ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Observed Management Ips"
+          },
+          "hostname": {
+            "type": "string",
+            "title": "Hostname"
+          },
+          "vendor": {
+            "type": "string",
+            "title": "Vendor"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "device_family": {
+            "type": "string",
+            "title": "Device Family"
+          },
+          "hardware_model": {
+            "type": "string",
+            "title": "Hardware Model"
+          },
+          "capability_profile": {
+            "type": "string",
+            "title": "Capability Profile"
+          },
+          "capability_flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Capability Flags"
+          },
+          "serial_number": {
+            "type": "string",
+            "title": "Serial Number"
+          },
+          "software_version": {
+            "type": "string",
+            "title": "Software Version"
+          },
+          "uptime": {
+            "type": "string",
+            "title": "Uptime"
+          },
+          "last_successful_collection": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Successful Collection"
+          },
+          "last_collection_attempt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Collection Attempt"
+          },
+          "collection_status": {
+            "type": "string",
+            "title": "Collection Status",
+            "default": "success"
+          },
+          "collection_error": {
+            "type": "string",
+            "title": "Collection Error",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "device_id",
+          "management_ip",
+          "observed_management_ips",
+          "hostname",
+          "vendor",
+          "platform",
+          "device_family",
+          "hardware_model",
+          "capability_profile",
+          "capability_flags",
+          "serial_number",
+          "software_version",
+          "uptime",
+          "last_successful_collection",
+          "last_collection_attempt"
+        ],
+        "title": "DeviceContext",
+        "description": "Latest observed stable identity and capability-selection context."
+      },
       "ErrorEnvelope": {
         "properties": {
           "error": {
@@ -426,6 +884,241 @@
           "role"
         ],
         "title": "Identity"
+      },
+      "InterfaceVlanObservation": {
+        "properties": {
+          "interface_name": {
+            "type": "string",
+            "title": "Interface Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "default": "unknown"
+          },
+          "access_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Vlan"
+          },
+          "native_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Vlan"
+          },
+          "pvid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pvid"
+          },
+          "allowed_vlans": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Vlans"
+          },
+          "tagged_vlans": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Tagged Vlans",
+            "default": []
+          },
+          "untagged_vlans": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Untagged Vlans",
+            "default": []
+          },
+          "excluded_vlans": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Excluded Vlans",
+            "default": []
+          },
+          "service_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Vlan"
+          },
+          "control_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Control Vlan"
+          },
+          "outer_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outer Vlan"
+          },
+          "inner_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inner Vlan"
+          },
+          "referenced_vlans": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Referenced Vlans",
+            "default": []
+          },
+          "vlan_source": {
+            "type": "string",
+            "title": "Vlan Source",
+            "default": ""
+          },
+          "vlan_database_applicable": {
+            "type": "boolean",
+            "title": "Vlan Database Applicable",
+            "default": true
+          },
+          "service_binding_type": {
+            "type": "string",
+            "title": "Service Binding Type",
+            "default": ""
+          },
+          "service_binding_name": {
+            "type": "string",
+            "title": "Service Binding Name",
+            "default": ""
+          },
+          "port_type": {
+            "type": "string",
+            "title": "Port Type",
+            "default": ""
+          },
+          "untagged_vlan": {
+            "type": "string",
+            "title": "Untagged Vlan",
+            "default": ""
+          },
+          "bridge_domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bridge Domains",
+            "default": []
+          },
+          "service_mappings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Service Mappings",
+            "default": []
+          },
+          "service_details": {
+            "items": {
+              "$ref": "#/components/schemas/InterfaceVlanObservation"
+            },
+            "type": "array",
+            "title": "Service Details",
+            "default": []
+          },
+          "configured_included_vlans": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Configured Included Vlans",
+            "default": []
+          },
+          "configured_tagged_vlans": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Configured Tagged Vlans",
+            "default": []
+          },
+          "outer_vlan_expression": {
+            "type": "string",
+            "title": "Outer Vlan Expression",
+            "default": ""
+          },
+          "inner_vlan_expression": {
+            "type": "string",
+            "title": "Inner Vlan Expression",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "interface_name"
+        ],
+        "title": "InterfaceVlanObservation",
+        "description": "One normalized interface forwarding profile, with supporting vendor facts.\n\n``tagged_vlans`` is an explicit outer VLAN tuple, ``ALL``, ``NONE``, or\nan empty tuple (not applicable). Domain IDs are strings because forwarding\ndomains may be named. ``service_details`` retains individual EVC observations\nincluding inner-tag facts; consumers use the top-level normalized fields."
       },
       "Login": {
         "properties": {
@@ -492,6 +1185,544 @@
           "request_id"
         ],
         "title": "PublicError"
+      },
+      "SavedAttempt": {
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "attempted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Attempted At"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "published",
+              "failed",
+              "incomplete",
+              "superseded"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "attempted_at",
+          "status"
+        ],
+        "title": "SavedAttempt"
+      },
+      "SavedForwarding": {
+        "properties": {
+          "source_run_id": {
+            "type": "string",
+            "title": "Source Run Id"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "interface_name": {
+            "type": "string",
+            "title": "Interface Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode",
+            "default": "unknown"
+          },
+          "access_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Vlan"
+          },
+          "native_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Vlan"
+          },
+          "pvid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pvid"
+          },
+          "allowed_vlans": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Vlans"
+          },
+          "tagged_vlans": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Tagged Vlans",
+            "default": []
+          },
+          "untagged_vlans": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Untagged Vlans",
+            "default": []
+          },
+          "excluded_vlans": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Excluded Vlans",
+            "default": []
+          },
+          "service_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Vlan"
+          },
+          "control_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Control Vlan"
+          },
+          "outer_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outer Vlan"
+          },
+          "inner_vlan": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inner Vlan"
+          },
+          "referenced_vlans": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Referenced Vlans",
+            "default": []
+          },
+          "vlan_source": {
+            "type": "string",
+            "title": "Vlan Source",
+            "default": ""
+          },
+          "vlan_database_applicable": {
+            "type": "boolean",
+            "title": "Vlan Database Applicable",
+            "default": true
+          },
+          "service_binding_type": {
+            "type": "string",
+            "title": "Service Binding Type",
+            "default": ""
+          },
+          "service_binding_name": {
+            "type": "string",
+            "title": "Service Binding Name",
+            "default": ""
+          },
+          "port_type": {
+            "type": "string",
+            "title": "Port Type",
+            "default": ""
+          },
+          "untagged_vlan": {
+            "type": "string",
+            "title": "Untagged Vlan",
+            "default": ""
+          },
+          "bridge_domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Bridge Domains",
+            "default": []
+          },
+          "service_mappings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Service Mappings",
+            "default": []
+          },
+          "service_details": {
+            "items": {
+              "$ref": "#/components/schemas/InterfaceVlanObservation"
+            },
+            "type": "array",
+            "title": "Service Details",
+            "default": []
+          },
+          "configured_included_vlans": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Configured Included Vlans",
+            "default": []
+          },
+          "configured_tagged_vlans": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Configured Tagged Vlans",
+            "default": []
+          },
+          "outer_vlan_expression": {
+            "type": "string",
+            "title": "Outer Vlan Expression",
+            "default": ""
+          },
+          "inner_vlan_expression": {
+            "type": "string",
+            "title": "Inner Vlan Expression",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_run_id",
+          "observed_at",
+          "interface_name"
+        ],
+        "title": "SavedForwarding"
+      },
+      "SavedInterface": {
+        "properties": {
+          "source_run_id": {
+            "type": "string",
+            "title": "Source Run Id"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "device_name": {
+            "type": "string",
+            "title": "Device Name"
+          },
+          "device_ip": {
+            "type": "string",
+            "title": "Device Ip"
+          },
+          "platform": {
+            "type": "string",
+            "title": "Platform"
+          },
+          "port_name": {
+            "type": "string",
+            "title": "Port Name"
+          },
+          "port_description": {
+            "type": "string",
+            "title": "Port Description"
+          },
+          "admin_status": {
+            "type": "string",
+            "title": "Admin Status"
+          },
+          "oper_status": {
+            "type": "string",
+            "title": "Oper Status"
+          },
+          "collection_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Collection Time"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_run_id",
+          "observed_at",
+          "device_name",
+          "device_ip",
+          "platform",
+          "port_name",
+          "port_description",
+          "admin_status",
+          "oper_status",
+          "collection_time"
+        ],
+        "title": "SavedInterface"
+      },
+      "SavedObservation_SavedForwarding_": {
+        "properties": {
+          "data_available": {
+            "type": "boolean",
+            "title": "Data Available"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedForwarding"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/SavedScope"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/SavedAttempt"
+            },
+            "type": "array",
+            "title": "Attempts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data_available",
+          "items",
+          "scopes",
+          "attempts"
+        ],
+        "title": "SavedObservation[SavedForwarding]"
+      },
+      "SavedObservation_SavedInterface_": {
+        "properties": {
+          "data_available": {
+            "type": "boolean",
+            "title": "Data Available"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedInterface"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/SavedScope"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/SavedAttempt"
+            },
+            "type": "array",
+            "title": "Attempts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data_available",
+          "items",
+          "scopes",
+          "attempts"
+        ],
+        "title": "SavedObservation[SavedInterface]"
+      },
+      "SavedObservation_SavedVlanObject_": {
+        "properties": {
+          "data_available": {
+            "type": "boolean",
+            "title": "Data Available"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedVlanObject"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/SavedScope"
+            },
+            "type": "array",
+            "title": "Scopes"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/SavedAttempt"
+            },
+            "type": "array",
+            "title": "Attempts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data_available",
+          "items",
+          "scopes",
+          "attempts"
+        ],
+        "title": "SavedObservation[SavedVlanObject]"
+      },
+      "SavedScope": {
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "source_run_id": {
+            "type": "string",
+            "title": "Source Run Id"
+          },
+          "complete_for_scope": {
+            "type": "boolean",
+            "title": "Complete For Scope"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "observed_at",
+          "source_run_id",
+          "complete_for_scope"
+        ],
+        "title": "SavedScope"
+      },
+      "SavedVlanObject": {
+        "properties": {
+          "source_run_id": {
+            "type": "string",
+            "title": "Source Run Id"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "object_type": {
+            "type": "string",
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "string",
+            "title": "Object Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "vlan_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Vlan Ids"
+          },
+          "bridge_domain_id": {
+            "type": "string",
+            "title": "Bridge Domain Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_run_id",
+          "observed_at",
+          "object_type",
+          "object_id",
+          "name",
+          "vlan_ids",
+          "bridge_domain_id"
+        ],
+        "title": "SavedVlanObject"
       }
     }
   }

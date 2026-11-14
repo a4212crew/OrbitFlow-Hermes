@@ -75,3 +75,15 @@ Operational log retention is independent of protected run/evidence retention and
 Tests must cover exactly one access outcome for every response class; correlation header/error matching; per-job versus per-request outcomes; concurrent requests and log isolation; safe filtering of credentials, malformed URLs, malicious headers and exception cause chains; rotation/UTC path; handler cleanup; logger write failures; failed audit transaction blocking protected writes; cross-platform path semantics where relevant; and consistent status/error codes with OpenAPI examples.
 
 Each implemented API reference must state method, permission, side effects, expected logs, error codes, response examples and how an operator searches a request/job/run/exception ID. Avoid invented source line numbers and unsupported runtime examples.
+
+
+## Implemented iteration-1 revision failure semantics
+
+The foundation now emits request-start before dispatch and completion after it.
+Pre-dispatch access sink failure returns 503 without calling the route. Completion
+sink failure preserves the route response and its cookies, adding
+`X-Logging-Status: degraded`; secondary audit records a fixed category and request
+ID when possible. Authentication file logging cannot turn committed session changes
+into an apparent HTTP failure. Required protected mutation audit still fails the
+mutation transaction. Simultaneous SQLite/file diagnostic failure cannot guarantee
+an independent completion record; full availability hardening remains outstanding.

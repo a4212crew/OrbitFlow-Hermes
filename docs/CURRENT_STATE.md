@@ -1328,3 +1328,18 @@ An earlier-checkpoint full run yielded 3,902 passed/25 failed, all reported
 failures in controller temporary-directory safety checks/cascades because
 `/tmp/.git` exists in this environment. No full-suite pass is claimed; the
 operator/controller must rerun with an authorized non-Git external temp root.
+
+
+Issue #170 / PR #171 iteration-1 revision adds Alembic `0002_identity_attempts`,
+unique-address serial discovery without ambiguous merges, explicit transactional
+current address ownership and sanitized inventory attempt history. Failed attempts
+affect only the current proven owner; historical devices remain intact. Existing
+observations are not backfilled into address ownership. Typed admin-only saved
+device detail, interface, forwarding and VLAN-object HTTP reads now preserve
+projection provenance, authoritative-empty state and failed-attempt metadata.
+Access logging checks availability before dispatch; post-commit completion-log
+failures preserve the actual HTTP outcome and use a degraded header/secondary
+audit. A simultaneous loss of both diagnostic sinks remains a limitation.
+Canonical integration, producers/jobs, workbook administration, extended resources,
+retention/cleanup and protected config HTTP APIs remain incomplete. This revision
+does not complete either Delivery or any full milestone. See tracker for tests.

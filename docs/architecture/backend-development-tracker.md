@@ -8,10 +8,11 @@ complete either delivery, any complete internal milestone, or the acceptance mat
 ## Current coordination snapshot
 
 - Active task: Issue **#170**, branch `codex/issue-170`, isolated worktree `issue-170`.
-- Starting HEAD inspected: `995ec5417cd108391e58a6c7b13c9fd29ad3e1f4`.
+- Atlas iteration-1 reviewed checkpoint / starting HEAD: `959db4467715393b7a27744431f85d4a63dbfc6e`.
   Implementation changes are uncommitted; Git/PR lifecycle belongs to the controller.
-- PR number, GitHub task state and Atlas-reviewed head have not been established
-  by this invocation. No commit/push/PR/label/merge action was taken.
+- Existing controller-managed PR: **#171**, as identified by the supplied Atlas
+  review. This revision preserves that PR and Issue #170. No GitHub state was
+  independently queried and no commit/push/PR/label/merge action was taken.
 - Closed Issues #165/#167/#168/#169 are unimplemented predecessors, not evidence
   of delivery. Their worktrees were not touched.
 - Host interpreter: `/home/maxlee/Projects/OrbitFlow-Evo/.venv/bin/python`.
@@ -25,8 +26,8 @@ complete either delivery, any complete internal milestone, or the acceptance mat
 
 | Milestone | Implemented evidence in this checkpoint | Outstanding requirements |
 |---|---|---|
-| A | Empty versioned SQLite/Alembic, opt-in inventory adapter, conservative identity, local first-admin bootstrap, hashed sessions, CSRF, initial RBAC, transactional audit, admin saved inventory and shared access logging | Make SQLite canonical without breaking historical IDs/plans/path APIs; workbook authority/admin atomic writes; groups/device scopes/users/password lifecycle; live inventory job vertical flow; harden auth/availability |
-| B | Library-only normalized interface/forwarding/VLAN projection with explicit success/completeness/scope, atomic receipt, overlap ordering and public `bridge_domain_id` | Durable producer envelopes/collection integration, saved typed HTTP resources, complete generation/freshness semantics, job/SSE, 1,500-device integration |
+| A | Empty versioned SQLite/Alembic, opt-in inventory adapter, serial-discovery enrichment, explicit current address ownership and sanitized attempt history, local first-admin bootstrap, hashed sessions, CSRF, initial RBAC, transactional audit, admin saved inventory and shared access logging with pre-dispatch availability check and preserved post-commit outcomes | Make SQLite canonical without breaking historical IDs/plans/path APIs; workbook authority/admin atomic writes; groups/device scopes/users/password lifecycle; live inventory job vertical flow; harden auth/availability |
+| B | Library-only normalized interface/forwarding/VLAN projection with explicit success/completeness/scope, atomic receipt, overlap ordering and public `bridge_domain_id`; typed admin-only saved device/interface/forwarding/VLAN-object HTTP reads | Durable producer envelopes/collection integration, complete generation/freshness semantics, job/SSE, 1,500-device integration |
 | C | Not implemented | MAC/compliance/backup state, scope/policy/evidence keys, protected artifact/resource APIs |
 | D | Not implemented | Retain all new r.db including successful exports; registry, replay/checkpoints, eligible cleanup preview/recheck/journal/tombstones, protected dependencies |
 | E | Not implemented | Existing guarded planning/draft/approval/manual/predefined adapters; preserve backup/password/digest/save/Unknown gates; no replay |
@@ -38,12 +39,44 @@ complete either delivery, any complete internal milestone, or the acceptance mat
 - [ ] 2 — Partial: transactional library projection only; durable producer integration remains.
 - [ ] 3 — Unimplemented extended projections, permanent run registry/retention and cleanup.
 - [ ] 4 — Partial: auth/admin reads/audit/access foundation; full permission/security/logging contract remains.
-- [ ] 5 — Partial: admin saved inventory only; workbook/groups/drafts/other resources remain.
+- [ ] 5 — Partial: admin saved inventory/detail/interfaces/forwarding/VLAN objects; workbook/groups/drafts/MAC/compliance/backups remain.
 - [ ] 6 — Unimplemented durable live jobs, SSE, recovery and explicit export.
 - [ ] 7 — Unimplemented guarded configuration HTTP adapters.
 - [ ] 8 — Partial dependency/docs work; full deploy/recovery/release hardening remains.
 
 ## Test evidence
+
+### PR #171 iteration-1 revision
+
+- `PYTHONPATH=src python -m pytest -q tests/test_backend_foundation.py tests/test_device_inventory.py tests/test_logging.py`:
+  **59 passed in 13.56s**, supplied host Python 3.14.4 virtualenv, Linux,
+  synthetic/offline only.
+- Full final-source command `PYTHONPATH=src python -m pytest -q`:
+  **3,917 passed, 25 failed in 1223.86s (20:23)**, no skipped/errors reported.
+  Host Python **3.14.4**, Linux WSL2 x86_64, supplied project virtualenv.
+  All failures are in `test_orchestration_v2_codex_runner.py` (7),
+  `test_orchestration_v2_controller.py` (17), and
+  `test_orchestration_v2_lifecycle.py` (1): the controller rejects
+  `/tmp/orbitflow-issue-170-codex-6_rkhz7f` as a Git-contained OS temp root;
+  downstream expected-lifecycle assertions then fail. This is the same failure
+  family documented at the previous worker checkpoint. No guard or Git marker
+  was changed. **This worker full gate failed**; controller-safe rerun remains
+  required for this revision. Source/tests were unchanged throughout the run.
+- `git diff --check` and updated-document local file-link checks pass.
+- Added tests prove serial-less to verified-serial identity stability, ambiguous
+  history isolation, address replacement failure ownership, late-failure and
+  stale-address-capture isolation, rollback of identity/address/attempt writes,
+  preserved login/logout outcomes under post-commit file-log failure, and saved
+  HTTP normalized/provenance/authoritative-empty/failed-attempt contracts.
+- Foundation OpenAPI regenerated from actual response models; snapshot equality
+  passes. No dependency installation or device/Teleport operation occurred.
+
+Atlas's supplied iteration-1 review reports that the **controller full gate
+passed for the prior checkpoint**. Exact controller count/runtime/artifacts were
+not supplied here; that statement is not a final-source gate for this revision.
+The worker failure evidence below is historical and distinct from that report.
+
+### Earlier checkpoint (historical worker evidence)
 
 - Initial required module import check: **passed** in supplied host `.venv`.
 - `PYTHONPATH=src python -m pytest -q tests/test_backend_foundation.py tests/test_device_inventory.py tests/test_logging.py`:
@@ -79,7 +112,7 @@ No GUI or production device operations were performed.
 ## Exact next action
 
 Continue implementation on **Issue #170 / `codex/issue-170` / the same controller PR**.
-Before controller publication, the operator must rerun its full test gate using
+For the next controller revision of **PR #171**, the operator must rerun its full test gate using
 an external non-Git temp root. `/var/tmp` has no observed Git ancestor, but is
 outside this sandbox's writable roots; do not bypass sandbox permissions or
 remove `/tmp/.git`. On an operator host where `/var/tmp` is writable, use
@@ -95,7 +128,7 @@ Then complete B–F and every unchecked phase above; do not replace this scope w
 foundation-only acceptance. Extend Alembic with new revisions rather than editing
 the initial revision after a deployed database exists.
 
-If the controller publishes this checkpoint, Atlas must mark Issue #170 with the
+Atlas must keep PR #171 open and mark Issue #170 with the
 remaining requirements and use its `codex-revise` flow to resume this exact branch
 and PR. Run the supplied controller only through its normal lifecycle; do not
 create another feature Issue/branch/PR. Atlas must audit the whole matrix and

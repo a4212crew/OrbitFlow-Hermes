@@ -9,7 +9,7 @@ remains the scope authority.
 ## Implemented Python services
 
 - `ApplicationDatabase(path='data/application/orbitflow.db')`: explicit
-  `initialize()` runs Alembic revision `0001_foundation`; starts empty without legacy
+  `initialize()` runs Alembic revisions through `0002_identity_attempts`; starts empty without legacy
   backfill. WAL, foreign keys, FULL synchronization and 30-second lock waiting.
   `transaction()` reserves the SQLite writer before reads and commits or rolls
   back as a unit. `close()` disposes connections. Unsupported schema versions fail.
@@ -17,9 +17,18 @@ remains the scope authority.
 - `SqliteInventoryStore(database, id_factory=None)` supports `contexts()`,
   `reconcile(DeviceContext)` and `record_failure(management_ip, attempted_at, error)`.
   Verified vendor/serial matches reuse ID across addresses; replacements receive
-  distinct IDs. Serial-less captures remain separate unresolved identities.
+  distinct IDs. A verified serial discovered at the sole historical identity at an
+  address enriches that serial-less identity in place. Ambiguous historical
+  address memberships cannot authorize enrichment. Serial-less captures remain
+  separate unresolved identities.
   Failure preserves good facts and stores fixed `COLLECTION_FAILED`, ignoring
-  arbitrary error text. Inputs must already be sanitized by the inventory resolver.
+  arbitrary error text. Current address ownership is recorded transactionally with
+  successful identity facts and attempt history. Failures affect only that owner;
+  historical address membership alone does not prove ownership. Late failures
+  cannot replace newer attempt metadata. Attempts before a newer reassignment
+  and unknown-address failures retain a null device reference. Existing rows
+  are not backfilled into address ownership; collect successfully first. Inputs
+  must already be sanitized by the inventory resolver.
 - `ProjectionService(database).publish(Capture(...))` atomically records capability
   outcomes and idempotency receipts. Supported capabilities: `interfaces`,
   `forwarding`, `vlan_objects`. Records must be the existing normalized dataclasses,
@@ -112,6 +121,10 @@ PYTHONPATH=src python -m orbitflow.backend openapi --output outputs/validation/a
 | GET `/api/v1/auth/me` | Authenticated | Stable user ID and role |
 | POST `/api/v1/auth/logout` | Authenticated + X-CSRF-Token | Atomically audits and revokes current session, 204 |
 | GET `/api/v1/devices` | Admin | Saved inventory `items`, initially empty; never connects |
+| GET `/api/v1/devices/{device_id}` | Admin | Saved stable inventory facts; unknown device returns 404 |
+| GET `/api/v1/devices/{device_id}/interfaces` | Admin | Typed normalized interfaces and provenance/attempts |
+| GET `/api/v1/devices/{device_id}/forwarding` | Admin | Typed normalized interface VLAN/service profiles and provenance/attempts |
+| GET `/api/v1/devices/{device_id}/vlan-objects` | Admin | Distinct VLAN/service objects with public `bridge_domain_id` and provenance/attempts |
 | GET `/api/v1/system/health` | Admin | SQLite read check; `{"status":"ok"}` |
 | GET `/openapi.json` | Public | Foundation schema; no saved device data |
 
@@ -133,11 +146,18 @@ Unauthenticated reads return 401 `AUTHENTICATION_REQUIRED`; viewer/operator save
 inventory requests return 403 `PERMISSION_DENIED`; missing/invalid mutation CSRF
 returns 403 `CSRF_REQUIRED`; unexpected errors return 500 `INTERNAL_ERROR`.
 Unknown paths use sanitized `HTTP_ERROR`. Validation never echoes rejected values.
-File logging failures return sanitized 503 `LOGGING_UNAVAILABLE`, avoiding raw
-server traceback fallback; durable audit still controls protected mutations.
+An unavailable access logger before route dispatch returns sanitized 503
+`LOGGING_UNAVAILABLE`; the route has not run. A completion-log failure preserves
+the actual response, including cookies and successful mutation status, and adds
+`X-Logging-Status: degraded`. A secondary protected audit event records the request
+ID and fixed failure category when SQLite remains available. Authentication file
+log failures also preserve the committed login/session result. Mandatory mutation
+audit remains in the mutation transaction and must succeed. If both diagnostic
+sinks fail, independent completion-log persistence is not guaranteed; do not infer
+rollback or retry a mutation from degraded file diagnostics.
 No CORS origins are allowed by default.
 
-Every received response is logged under
+Request-start and request-completion records are written under
 `outputs/logs/api/YYYY-MM-DD/access.log` with route template (unmatched path is
 `[unmatched]`), method, status, request ID, actor when resolved, duration and result.
 Query strings, credential bodies, cookies and arbitrary exception text are omitted.
@@ -162,8 +182,66 @@ curl --include https://backend.example.invalid/api/v1/devices
 ```
 
 Expected: 401, correlation header and `AUTHENTICATION_REQUIRED`. Replace the example
-hostname with the test proxy. Full authenticated curl/PowerShell scenarios, saved
-resource models and release OpenAPI are pending same-Issue implementation.
+hostname with the test proxy. The saved observation contracts below are implemented; the full released API,
+job/configuration scenarios and production deployment remain pending.
 
 No device configuration, SSH, Teleport login, production credentials, Windows,
 first-install, reverse-proxy or live-device validation was performed by Codex.
+
+
+## Saved observation consumer contract (iteration-1 revision)
+
+All four detail/resource GETs above require an admin session. Unauthenticated
+requests return 401; other roles return 403 before device lookup. Unknown IDs
+return 404 `DEVICE_NOT_FOUND`. Saved GETs perform no transport/readiness checks.
+Normalized model fields are represented in the checked-in foundation OpenAPI;
+forwarding retains nested service details and tagged VLAN `ALL`/`NONE` strings.
+VLAN objects expose `bridge_domain_id`, preserving named domains losslessly.
+
+Every capability response has `data_available`, `items`, `scopes`, `attempts`:
+
+- Never collected: `{"data_available":false,"items":[],"scopes":[],"attempts":[]}`.
+- Complete authoritative empty: `data_available:true`, empty `items`, and a
+  complete scope record with `source_run_id` and `observed_at`.
+- Success: each item includes the normalized fields plus `source_run_id` and
+  `observed_at`; scope records identify the exact covered identity or null for
+  the full capability. Full and exact scope overlays follow capture ordering.
+- Failed/incomplete follow-up: retained successful items and their original
+  provenance remain; `attempts` reports `failed` or `incomplete` independently.
+  A failure without prior successful data has `data_available:false`.
+
+`scopes` contains preserved successful capture envelopes; use item provenance to
+identify the effective source after overlays. No device collection endpoint exists
+at this checkpoint: a fresh installation has no devices until a caller uses the
+explicit SQLite library adapter. These reads do not imply producer integration.
+
+After the separately documented operator HTTPS/bootstrap setup, this standalone
+client can run on Linux or Windows with the dev requirements installed. It uses
+no OrbitFlow Python internals, requests a password without echo, and prints only
+saved responses (never the session cookie or CSRF token):
+
+```python
+import getpass
+import httpx
+
+base_url = input("Operator-controlled HTTPS backend URL: ").rstrip("/")
+with httpx.Client(base_url=base_url, timeout=30) as client:
+    login = client.post("/api/v1/auth/login", json={
+        "username": input("Username: "), "password": getpass.getpass()})
+    login.raise_for_status()
+    csrf = login.json()["csrf_token"]
+    try:
+        devices = client.get("/api/v1/devices")
+        devices.raise_for_status()
+        for device in devices.json()["items"]:
+            for resource in ("interfaces", "forwarding", "vlan-objects"):
+                response = client.get(f"/api/v1/devices/{device['device_id']}/{resource}")
+                response.raise_for_status()
+                print(resource, response.json())
+    finally:
+        client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf}).raise_for_status()
+```
+
+No automatic retry is used. On degraded logging, preserve the response and its
+request ID and ask the administrator to inspect logging/audit health. A mutation
+success still establishes its result; do not repeat it merely to obtain a log.

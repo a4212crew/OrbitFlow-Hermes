@@ -14,8 +14,11 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.exceptions import HTTPException
 
 from orbitflow.logging import module_logger
-from .security import Accounts, digest
+from .security import Accounts, digest, audit
 from orbitflow.inventory.sqlite_store import SqliteInventoryStore
+from orbitflow.models import DeviceContext
+from .projection import ProjectionService
+from .schemas import SavedObservation, SavedInterface, SavedForwarding, SavedVlanObject
 
 
 class Login(BaseModel):
@@ -59,6 +62,25 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True):
                   responses={code: {'model': ErrorEnvelope} for code in (401, 403, 404, 422, 500, 503)})
     accounts = Accounts(database)
 
+    def log_failure(request, channel):
+        # This secondary diagnostic never changes a committed public outcome.
+        # Protected mutations have their own mandatory same-transaction audit.
+        try:
+            with database.transaction() as connection:
+                audit(connection, getattr(request.state, 'actor_id', '-'),
+                      channel + '_log_unavailable', request.state.request_id, 'failed')
+        except Exception:
+            pass
+
+    def authentication_event(request, event, result):
+        try:
+            with module_logger('security', 'authentication', log_root=log_root) as (logger, _):
+                logger.info(event, extra={'request_id': request.state.request_id,
+                                         'actor_id': getattr(request.state, 'actor_id', '-'),
+                                         'result': result, 'run_diagnostic': True})
+        except Exception:
+            log_failure(request, 'authentication')
+
     def error(request, status, code, message):
         request.state.error_code = code
         return JSONResponse({'error': {'code': code, 'message': message,
@@ -80,6 +102,18 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True):
     async def access(request, call_next):
         request.state.request_id = str(uuid4())
         started = time.monotonic()
+        # Detect an unavailable access sink before dispatching a mutation.
+        try:
+            with module_logger('api', 'access', log_root=log_root) as (logger, _):
+                logger.info('request_started', extra={'event': 'request_started',
+                            'request_id': request.state.request_id, 'run_diagnostic': True})
+        except Exception:
+            log_failure(request, 'access')
+            response = error(request, 503, 'LOGGING_UNAVAILABLE', 'Access recording is unavailable.')
+            response.headers['X-Request-ID'] = request.state.request_id
+            response.headers['Cache-Control'] = 'no-store'
+            response.headers['X-Content-Type-Options'] = 'nosniff'
+            return response
         try:
             response = await call_next(request)
         except Exception as exc:
@@ -110,10 +144,8 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True):
                     'result': 'success' if response.status_code < 400 else 'rejected' if response.status_code < 500 else 'failed',
                     'run_diagnostic': True})
         except Exception:
-            response = error(request, 503, 'LOGGING_UNAVAILABLE', 'Access recording is unavailable.')
-            response.headers['X-Request-ID'] = request.state.request_id
-            response.headers['Cache-Control'] = 'no-store'
-            response.headers['X-Content-Type-Options'] = 'nosniff'
+            log_failure(request, 'access')
+            response.headers['X-Logging-Status'] = 'degraded'
         return response
 
     def authorize(request, *, admin=False):
@@ -134,13 +166,11 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True):
     async def login(body: Login, request: Request):
         result = accounts.login(body.username, body.password.get_secret_value())
         if result is None:
-            with module_logger('security', 'authentication', log_root=log_root) as (logger, _):
-                logger.info('login_rejected', extra={'request_id': request.state.request_id, 'result': 'rejected', 'run_diagnostic': True})
+            authentication_event(request, 'login_rejected', 'rejected')
             raise APIError(401, 'INVALID_CREDENTIALS', 'Sign in failed.')
         token, csrf = result
         request.state.actor_id = accounts.resolve(token)[0]
-        with module_logger('security', 'authentication', log_root=log_root) as (logger, _):
-            logger.info('login_succeeded', extra={'request_id': request.state.request_id, 'actor_id': request.state.actor_id, 'result': 'success', 'run_diagnostic': True})
+        authentication_event(request, 'login_succeeded', 'success')
         response = JSONResponse({'csrf_token': csrf, 'expires_in': 28800})
         response.set_cookie('__Host-orbitflow' if secure_cookies else 'orbitflow', token,
                             secure=secure_cookies, httponly=True, samesite='strict', max_age=28800, path='/')
@@ -175,5 +205,35 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True):
         with database.engine.connect() as connection:
             connection.exec_driver_sql('SELECT 1').scalar_one()
         return {'status': 'ok'}
+
+    def require_device(device_id):
+        with database.engine.connect() as connection:
+            row = connection.exec_driver_sql('SELECT facts FROM devices WHERE device_id=?', (device_id,)).first()
+        if row is None:
+            raise APIError(404, 'DEVICE_NOT_FOUND', 'Saved device was not found.')
+        return row[0]
+
+    @app.get('/api/v1/devices/{device_id}', response_model=DeviceContext)
+    async def device(device_id: str, request: Request):
+        authorize(request, admin=True)
+        import json
+        return json.loads(require_device(device_id))
+
+    def saved(request, device_id, capability):
+        authorize(request, admin=True)
+        require_device(device_id)
+        return ProjectionService(database).saved(device_id, capability)
+
+    @app.get('/api/v1/devices/{device_id}/interfaces', response_model=SavedObservation[SavedInterface])
+    async def interfaces(device_id: str, request: Request):
+        return saved(request, device_id, 'interfaces')
+
+    @app.get('/api/v1/devices/{device_id}/forwarding', response_model=SavedObservation[SavedForwarding])
+    async def forwarding(device_id: str, request: Request):
+        return saved(request, device_id, 'forwarding')
+
+    @app.get('/api/v1/devices/{device_id}/vlan-objects', response_model=SavedObservation[SavedVlanObject])
+    async def vlan_objects(device_id: str, request: Request):
+        return saved(request, device_id, 'vlan_objects')
 
     return app

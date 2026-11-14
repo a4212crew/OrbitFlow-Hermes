@@ -1,10 +1,10 @@
 # OrbitFlow-Evo Documentation Index
 
-## Approved backend-only API architecture (2026-11-14; NOT YET IMPLEMENTED)
+## Approved backend-only API architecture (2026-11-14; FULL DELIVERY INCOMPLETE)
 
 - [Master backend architecture and persistent-state contract](architecture/backend-api-architecture.md) — approved target: FastAPI, SQLite latest-known state, permanently retained per-run SQLite, safe projection, backend-only boundary.
 - [Backend implementation and coordination plan](architecture/backend-implementation-plan.md) — approved Phases 1–8 and Deliveries 1/2 in **one Codex development Issue, one branch and one final implementation PR**; milestones are internal only.
-- [Backend development tracker](architecture/backend-development-tracker.md) — authoritative current implementation Issue/PR, phase acceptance and exact next operator action; no feature implemented by this plan.
+- [Backend development tracker](architecture/backend-development-tracker.md) — authoritative current implementation Issue/PR, phase acceptance and exact next operator action; includes unreleased implementation evidence and outstanding requirements.
 - [API logging and safe exception/audit contract](architecture/api-logging-contract.md) — request, exception, job, identity and audit correlation; no unsafe raw diagnostics.
 - [External GUI developer API consumer guide](operations/api/README.md) — proposed endpoint inventory, usage principles and clearly *illustrative* scenario responses. Routes are not yet implemented or integration-ready.
 
