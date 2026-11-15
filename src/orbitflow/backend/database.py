@@ -8,6 +8,7 @@ from pathlib import Path
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import URL
+from sqlalchemy.pool import NullPool
 
 SCHEMA_VERSION = 1
 
@@ -15,11 +16,12 @@ SCHEMA_VERSION = 1
 class ApplicationDatabase:
     """Explicitly initialized SQLite database, with WAL and bounded lock waiting."""
 
-    def __init__(self, path='data/application/orbitflow.db'):
+    def __init__(self, path='data/application/orbitflow.db', *, pooled=True):
         self.path = Path(path).resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.engine = create_engine(URL.create('sqlite', database=str(self.path)), echo=False,
-                                    hide_parameters=True, connect_args={'timeout': 30})
+                                    hide_parameters=True, connect_args={'timeout': 30},
+                                    **({} if pooled else {'poolclass': NullPool}))
 
         @event.listens_for(self.engine, 'connect')
         def configure(connection, _):

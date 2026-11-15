@@ -36,7 +36,7 @@ from orbitflow.capabilities.configuration import ConfigurationService
 from orbitflow.configuration_backup import BackupWriter
 from orbitflow.configuration.v2.observation import snapshot
 from orbitflow.configuration import execution_observation as observations
-from orbitflow.inventory import DeviceInventoryResolver, JsonInventoryStore
+from orbitflow.inventory import DeviceInventoryResolver, open_inventory_store
 from orbitflow.transport import connect_device
 from orbitflow.vendors.common import DeviceCLI
 from orbitflow.vendors.configuration_facts import _safe_source, interface_settings
@@ -190,6 +190,16 @@ class ExecutionService:
             logger.info(f'Prepare; digest={original.digest}; confirmation={row[0]}; summary={digest}')
         return dict(status=row[1], reference=row[0], summary_digest=digest, summary=summary, run_path=row[2])
 
+    def inspect(self,reference,*,summary_digest):
+        """Read bound confirmation without creating authority or performing work."""
+        require(isinstance(reference,str) and re.fullmatch(r'[0-9a-f]{32}',reference) is not None,'invalid confirmation reference')
+        with self._db() as db:
+            row=db.execute('SELECT digest,payload,state,run_path FROM confirmations WHERE reference=?',(reference,)).fetchone()
+        require(row is not None and row[0]==summary_digest,'confirmation summary mismatch')
+        summary=decode(row[1])['summary']
+        require(hashlib.sha256(canonical(summary).encode()).hexdigest()==summary_digest,'corrupt confirmation')
+        return dict(status=row[2],reference=reference,summary_digest=row[0],summary=summary,run_path=row[3])
+
     @timed('protected_workbook_prepare')
     def prepare_workbook(self, original, workbook, *, expected_digest, settings=ApplySettings()):
         from orbitflow.configuration.v2.workbook import consume_decisions
@@ -199,8 +209,8 @@ class ExecutionService:
 
     @timed('confirmed_execution_total')
     def confirm(self, reference, *, summary_digest, apply=False, credentials=None,
-                transport_config=None, inventory_path='data/inventory/inventory.json',
-                run_root='outputs/runs/configuration_execution', backups_dir=None, progress=None):
+                transport_config=None, inventory_path='data/application/orbitflow.db',
+                run_root='outputs/runs/configuration_execution', backups_dir=None, progress=None,authorize_target=None,on_started=None):
         """Consume confirmation before connecting; replay never starts work.
 
         backups_dir=None stores captures in the run; explicit overrides allocate
@@ -233,8 +243,9 @@ class ExecutionService:
             def started(path):
                 with self._db() as db:
                     db.execute('UPDATE confirmations SET run_path=? WHERE reference=?', (str(path), reference))
+                if on_started is not None:on_started(path)
             spool = _run(summary, credentials or {}, transport_config, inventory_path=inventory_path,
-                         run_root=run_root, backups_dir=backups_dir, on_started=started, progress=progress)
+                         run_root=run_root, backups_dir=backups_dir, on_started=started, progress=progress,authorize_target=authorize_target)
             with self._db() as db:
                 db.execute("UPDATE confirmations SET state='completed', run_path=? WHERE reference=?", (str(spool.path), reference))
             return spool
@@ -450,15 +461,15 @@ def _template_stages(entries):
 
 
 @timed('total')
-def _run(summary, credentials, transport_config, *, inventory_path, run_root, backups_dir, on_started=None, progress=None):
+def _run(summary, credentials, transport_config, *, inventory_path, run_root, backups_dir, on_started=None, progress=None,authorize_target=None):
     with Progress(progress) as reporter:
         reporter.emit('-', 'confirmed_start', rows_total=len(summary['selected']),
                       devices_total=len({e['request']['inputs']['management_ip'] for e in summary['selected']}))
         return _run_with_progress(summary, credentials, transport_config, inventory_path=inventory_path,
-                                  run_root=run_root, backups_dir=backups_dir, on_started=on_started, reporter=reporter)
+                                  run_root=run_root, backups_dir=backups_dir, on_started=on_started, reporter=reporter,authorize_target=authorize_target)
 
 
-def _run_with_progress(summary, credentials, transport_config, *, inventory_path, run_root, backups_dir, on_started, reporter):
+def _run_with_progress(summary, credentials, transport_config, *, inventory_path, run_root, backups_dir, on_started, reporter,authorize_target=None):
     run_started = monotonic()
     settings = ApplySettings(**summary['settings'])
     groups = {}
@@ -477,10 +488,12 @@ def _run_with_progress(summary, credentials, transport_config, *, inventory_path
     (spool.path / 'summary.json').write_text(canonical(summary), encoding='utf-8')
     journal = ResultJournal(spool.path / 'events.jsonl', clean=clean)
     backup = BackupWriter(Path(backups_dir) / spool.path.name if backups_dir else spool.path / 'backups', datetime.now(timezone.utc), exact_directory=True)
+    from orbitflow.run_catalog import artifact_root
+    artifact_root(spool,'backups',backup.path)
     from orbitflow.terminal_progress import location
     location('Execution run', clean(str(spool.path)))
     location('Protected backup folder (capture pending)', clean(str(backup.path)))
-    store = JsonInventoryStore(inventory_path)
+    store = open_inventory_store(inventory_path)
     with module_logger('configuration', 'execution') as (logger, log_path):
         locations = {e['request']['row_id']: f"{BY_ID[e['request']['template_id']].sheet} row {e['request'].get('row', '?')}" for e in summary['selected']}
         hostnames = {ip: clean((entries[0].get('identity') or {}).get('hostname', '')) for ip, entries in groups.items()}
@@ -529,6 +542,7 @@ def _run_with_progress(summary, credentials, transport_config, *, inventory_path
             save = dict(status='Not required')
             event(ip, 'connect')
             try:
+                if authorize_target is not None:authorize_target(ip)
                 require(ip in credentials, 'credentials unavailable')
                 with timed_context('connection', lambda: connect_device(ip, credentials[ip], transport_config)) as session:
                     with owned_cli(session, ip) as cli:
@@ -607,6 +621,7 @@ def _run_with_progress(summary, credentials, transport_config, *, inventory_path
                                                 _gate(usable, 'SESSION_UNUSABLE')
                                                 rejected = False
                                                 for index, command in enumerate(approved['commands'], 1):
+                                                    if authorize_target is not None:authorize_target(ip)
                                                     cli.execution_mode(exec_prompt, context.platform)
                                                     observations.invalidate()
                                                     event(ip, 'command_intent', row_id=rid, command_index=index, command_total=len(approved['commands']), command=command)

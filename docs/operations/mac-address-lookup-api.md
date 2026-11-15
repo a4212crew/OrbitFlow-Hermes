@@ -74,11 +74,11 @@ Application entry points in `orbitflow.mac_lookup`:
 - `resolve_target(targets, address)`: one canonical matching workbook row;
   deterministic missing/ambiguous/missing-credentials ValueError before connection.
 - `collect_device(target, transport_config, store, *, mac=None, vlan=None,
-  xr_location='0/RP0/CPU0')`: one device, five normalized row groups (main/details/
+  xr_location='0/RP0/CPU0', capture=False)`: one device, five normalized row groups (main/details/
   totals/errors/operational bridge attachments). Collection failure raises; optional enrichment failures produce
   errors while preserving MACs. A valid empty selection is distinct from failure.
 - `run_lookup(targets, transport_config, *, mac=None, vlan=None,
-  inventory_path='data/inventory/inventory.json', reports_dir='outputs/reports/mac_table',
+  inventory_path='data/application/orbitflow.db', reports_dir='outputs/reports/mac_table',
   spool_root='outputs/runs/mac_table', log_root='outputs/logs', execution_config=None,
   xr_location='0/RP0/CPU0')`: Path of one workbook; uses shared execution defaults
   when no ExecutionConfig supplied. Menu/CLI explicitly use concurrency 1 by default.
@@ -126,3 +126,19 @@ attachment (including remote tuples, Drop and unresolved LAG/IP-like destination
 This fallback is display only: Details physical identity stays blank when unresolved,
 raw attachment is retained, and descriptions still require exact owner evidence.
 Seven-column output and historical six-column spool recovery remain supported.
+
+
+Issue #170 adds saved full/exact-MAC projection for fresh SQLite-backed
+`run_lookup` runs. Direct `collect_device` retains its five-group default;
+internal `capture=True` adds a normalized durable envelope. VLAN-filtered runs now publish a separate proof-based mapped view when complete;
+unknown mapping preserves earlier facts. Scoped HTTP reads and
+`replay_mac_run` metadata/duplicate/failure/empty contracts are documented in the
+[backend foundation](api/backend-foundation.md#saved-mac-observations-partial-extended-resources).
+
+
+Issue #170 continuation adds authenticated MAC HTTP collection jobs using the
+existing worker (no automatic Excel), strict VLAN/MAC validation, duplicate-safe
+mapped VLAN views and incomplete-scope preservation. See the
+[MAC job/view contract](api/backend-foundation.md#validated-vlan-mac-views-and-mac-collection-jobs)
+for the full request/response/error/replay contract. Existing CLI/console actions
+remain integrated; no new device command or operator menu action is introduced.

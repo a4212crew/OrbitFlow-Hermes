@@ -17,7 +17,7 @@ PATHS = {
     'templates': 'data/input/generated_template',
     'plans': 'outputs/reports/plan_configuration',
     'execution_reports': 'outputs/reports/configuration_execution',
-    'inventory': 'data/inventory/inventory.json',
+    'inventory': 'data/application/orbitflow.db',
 }
 
 

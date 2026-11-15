@@ -1,0 +1,35 @@
+[Unit]
+Description=OrbitFlow exclusive collection and confirmed configuration worker
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=orbitflow
+Group=orbitflow
+WorkingDirectory=/opt/orbitflow
+Environment=PYTHONPATH=/opt/orbitflow/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/etc/orbitflow/backend.env
+ExecStart=/opt/orbitflow/.venv/bin/python -m orbitflow.backend --database data/application/orbitflow.db worker --workbook data/input/devices.xlsx --proxy ${TELEPORT_PROXY} --cluster ${TELEPORT_CLUSTER} --bastion-host ${BASTION_HOST} --bastion-user ${BASTION_USER} --teleport-key-path ${TELEPORT_KEY_PATH} --teleport-cert-path ${TELEPORT_CERT_PATH} --tsh-path /usr/local/bin/tsh --config orbitflow.toml
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=3600
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/orbitflow/data /opt/orbitflow/outputs /var/lib/orbitflow/.tsh
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+TasksMax=256
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

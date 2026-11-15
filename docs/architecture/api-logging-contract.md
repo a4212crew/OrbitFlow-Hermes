@@ -14,7 +14,7 @@ The target directories are, beneath the **configured root**:
 - `jobs/YYYY-MM-DD/jobs.log` — queue/execution/outcome/recovery/projection lifecycle.
 - Existing transport/inventory/reporting/configuration/compliance module paths remain intact.
 
-The unreleased Issue #170 foundation creates `api/access.log`, `api/exceptions.log` and `security/authentication.log` in the dated directories above; `jobs/jobs.log` remains unimplemented. Multiple API worker processes must not concurrently write into an unsafe shared rotating handler; initial single managed worker/scheduler or a safe cross-process logging mechanism is required.
+The unreleased Issue #170 foundation creates `api/access.log`, `api/exceptions.log` and `security/authentication.log` in the dated directories above; `jobs/jobs.log` now contains exclusive-worker lifecycle/outcome/projection/terminal/recovery diagnostics; the owning job adapters include safe correlated exception diagnostics. Multiple API worker processes must not concurrently write into an unsafe shared rotating handler; initial single managed worker/scheduler or a safe cross-process logging mechanism is required.
 
 ## Structured access outcome
 
@@ -86,4 +86,14 @@ sink failure preserves the route response and its cookies, adding
 ID when possible. Authentication file logging cannot turn committed session changes
 into an apparent HTTP failure. Required protected mutation audit still fails the
 mutation transaction. Simultaneous SQLite/file diagnostic failure cannot guarantee
-an independent completion record; full availability hardening remains outstanding.
+an independent completion record; operator storage recovery remains necessary.
+
+Issue170 final closure: handled API failures now use the shared safe exception
+formatter with request/exception/error-code/route/workflow correlation. Predefined,
+manual and observation execution use output-neutral job lifecycle/causal diagnostics;
+required audit stays in its owning transaction. Admission/body deadlines preserve
+access outcomes; file download errors retain safe correlation and descriptor cleanup.
+No raw request body/query/header/exception message or captured device content is
+introduced by these diagnostic paths. Final executable evidence is in the
+[acceptance report](issue-170-pr-readiness.md); real proxy/service logging acceptance
+remains an owner host check.

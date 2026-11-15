@@ -1,5 +1,6 @@
 """Explicit SQLite inventory adapter; legacy JSON path contracts stay intact."""
 import json
+from pathlib import Path
 from dataclasses import replace
 from datetime import datetime
 from uuid import uuid4
@@ -15,9 +16,35 @@ class SqliteInventoryStore:
     separate identities; neither hostname nor an IP alone proves identity.
     """
 
-    def __init__(self, database: ApplicationDatabase, *, id_factory=None):
+    def __init__(self, database: ApplicationDatabase, *, id_factory=None, legacy_identity_path=None):
         self.database = database
         self._id_factory = id_factory or (lambda: str(uuid4()))
+        # Only the conventional application layout discovers the conventional
+        # legacy identity reference. Custom databases have no implicit source.
+        path = database.path
+        self.legacy_identity_path = (Path(legacy_identity_path) if legacy_identity_path is not None else
+            path.parent.parent / 'inventory' / 'inventory.json'
+            if path.name == 'orbitflow.db' and path.parent.name == 'application' else None)
+
+    def _new_identity(self, observed, devices):
+        """Reuse only an ID proven by fresh vendor/serial; never import facts.
+
+        Historical hostname/address membership cannot establish identity. An
+        ambiguous reference or conflicting ID fails closed for operator review.
+        """
+        key = _serial_key(observed.vendor, observed.serial_number)
+        if key and self.legacy_identity_path and self.legacy_identity_path.exists():
+            from .store import JsonInventoryStore
+            matches = [item for item in JsonInventoryStore(self.legacy_identity_path).contexts()
+                       if _serial_key(item.vendor, item.serial_number) == key]
+            if len(matches) > 1:
+                raise ValueError('Ambiguous historical physical identity')
+            if matches:
+                device_id = matches[0].device_id
+                if not device_id or any(item['device_id'] == device_id for item in devices):
+                    raise ValueError('Conflicting historical device identity')
+                return device_id, True
+        return self._id_factory(), False
 
     def contexts(self):
         with self.database.engine.connect() as connection:
@@ -68,7 +95,9 @@ class SqliteInventoryStore:
                 ips = tuple(dict.fromkeys((*discovery['observed_management_ips'], observed.management_ip)))
                 events.append('serial_number_discovered')
             else:
-                device_id = self._id_factory()
+                device_id, historical = self._new_identity(observed, devices)
+                if historical:
+                    events.append('historical_identity_reused')
                 ips = (observed.management_ip,)
                 if key and any(observed.management_ip in item['observed_management_ips'] and
                                item['serial_number'] and _serial_key(item['vendor'], item['serial_number']) != key

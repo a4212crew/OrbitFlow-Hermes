@@ -1,4 +1,4 @@
-"""Explicit Linux read-only worker; no network activity on import or saved GET.
+"""Explicit Linux collection/configuration worker; no network activity on import or saved GET.
 
 The database-specific OS lock is held across recovery and all device work. It is
 released by the kernel on process death. Never unlink this lock while deployed.
@@ -49,25 +49,39 @@ def teleport_ready(config):
 
 
 def run_worker(jobs, transport_config, *, execution_config=None, stop=None,
-               poll_seconds=2, readiness=teleport_ready):
-    """Run operator-selected read-only jobs serially using shared device execution.
+               poll_seconds=2, readiness=teleport_ready,configuration_operations=None,configuration_observations=None):
+    """Run authorized collection and confirmed predefined operations through shared execution.
 
     SIGTERM callers set stop to drain the current batch, then exit. Hard kills
-    leave running jobs for the next exclusive startup to mark interrupted, without
-    replay. Expired Teleport leaves queued work untouched until operator login.
+    leave running collections interrupted and configuration work unknown at next
+    exclusive startup, without replay. Expired Teleport leaves queued work untouched until operator login.
     """
     if not 0.1 <= poll_seconds <= 60:
         raise ValueError('Poll interval must be between 0.1 and 60 seconds')
     stop = stop if stop is not None else Event()
     with worker_ownership(jobs.database):
         jobs.recover()
+        if configuration_operations is not None:configuration_operations.recover()
+        if configuration_observations is not None:configuration_observations.recover()
+        queues=[]
+        if configuration_operations is not None:queues.append(lambda:configuration_operations.run_next(transport_config))
+        if configuration_observations is not None:queues.append(lambda:configuration_observations.run_next(transport_config,execution_config=execution_config))
+        queues.append(lambda:jobs.run_next(transport_config,execution_config=execution_config,authorize_actor=True))
+        cursor=0
         try:
             while not stop.is_set():
+                worked=False
                 if readiness(transport_config) and not stop.is_set():
-                    result = jobs.run_next(transport_config, execution_config=execution_config, authorize_actor=True)
-                    if result is not None:
-                        continue
-                stop.wait(poll_seconds)
+                    for offset in range(len(queues)):
+                        if stop.is_set():break
+                        selected=(cursor+offset)%len(queues)
+                        if queues[selected]() is not None:
+                            cursor=(selected+1)%len(queues)
+                            worked=True
+                            break
+                if not worked:stop.wait(poll_seconds)
         finally:
             # KeyboardInterrupt/controlled exceptions do not leave a false running job.
             jobs.recover()
+            if configuration_operations is not None:configuration_operations.recover()
+            if configuration_observations is not None:configuration_observations.recover()

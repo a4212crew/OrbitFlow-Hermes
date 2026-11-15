@@ -1078,7 +1078,7 @@ def test_accepted_credentials_fragmented_echo_and_bare_output_never_persist(fake
                 with ZipFile(artifact) as archive:
                     content = b''.join(archive.read(n) for n in archive.namelist()).decode('utf-8')
             else:
-                content = artifact.read_bytes().decode('latin1') if artifact.name.startswith('r.db') else artifact.read_text()
+                content = artifact.read_bytes().decode('latin1') if (artifact.name.startswith('r.db') or artifact.name.endswith(('.db', '.db-wal', '.db-shm'))) else artifact.read_text()
             # A single character can occur in fixed metadata. Check its emitted
             # standalone/labelled forms; multi-character fake secrets nowhere.
             if len(secret) > 1:

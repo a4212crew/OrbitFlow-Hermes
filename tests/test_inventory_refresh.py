@@ -47,7 +47,7 @@ def test_operator_command_defaults_overrides_and_unique_names(tmp_path, monkeypa
     source, transport, options = calls[0]
     assert source == "targets.xlsx"
     assert transport == CONFIG
-    assert options["inventory_path"] == Path("data/inventory/inventory.json")
+    assert options["inventory_path"] == Path("data/application/orbitflow.db")
     assert options["spool_root"] == Path("outputs/runs/inventory_refresh")
     assert options["log_root"] == Path("outputs/logs")
     assert options["execution_config"] == ExecutionConfig()
@@ -85,7 +85,7 @@ def test_operator_command_full_export_and_recoverable_failure(tmp_path, monkeypa
         book.active.cell(row, 4, "runtime-enable")
     book.save(source)
     book.close()
-    first = command.main([str(source), *COMMAND_ARGS])
+    first = command.main([str(source), *COMMAND_ARGS, "--inventory-path", "data/inventory/inventory.json"])
     original = first.read_bytes()
     rows = sheets(first)
     by_id = {row["device_id"]: row for row in rows["Inventory"]}
@@ -96,10 +96,10 @@ def test_operator_command_full_export_and_recoverable_failure(tmp_path, monkeypa
     assert len(rows["Inventory"]) == 3
     assert [row["status"] for row in rows["Run_Attempts"]] == ["failed", "refreshed", "failed"]
     assert sorted(connected) == ["192.0.2.1", "192.0.2.2"]
-    second = command.main([str(source), *COMMAND_ARGS])
+    second = command.main([str(source), *COMMAND_ARGS, "--inventory-path", "data/inventory/inventory.json"])
     assert second != first and second.is_file()
     assert first.read_bytes() == original
-    assert list(Path("outputs/runs/inventory_refresh").iterdir()) == []
+    assert len(list(Path("outputs/runs/inventory_refresh").iterdir())) == 2
     logs = list(Path("outputs/logs/inventory").glob("????-??-??/inventory_refresh.log"))
     assert logs
     writer = refresh._write_export
@@ -107,11 +107,12 @@ def test_operator_command_full_export_and_recoverable_failure(tmp_path, monkeypa
         raise OSError("runtime-login runtime-password runtime-enable token=private-test-token")
     monkeypatch.setattr(refresh, "_write_export", fail)
     with pytest.raises(SystemExit) as error:
-        command.main([str(source), *COMMAND_ARGS])
+        command.main([str(source), *COMMAND_ARGS, "--inventory-path", "data/inventory/inventory.json"])
     assert error.value.code != 0
     assert error.value.__suppress_context__
     assert first.read_bytes() == original
-    spool = next(Path("outputs/runs/inventory_refresh").iterdir())
+    spool = next(p for p in Path("outputs/runs/inventory_refresh").iterdir()
+                 if json.loads((p / "manifest.json").read_text())["status"] == "output_failed")
     manifest = json.loads((spool / "manifest.json").read_text())
     assert manifest["collection_complete"]
     assert manifest["completed_count"] == 3
@@ -130,7 +131,7 @@ def test_operator_command_full_export_and_recoverable_failure(tmp_path, monkeypa
     monkeypatch.setattr(refresh, "connect_device", forbidden)
     recovered = refresh.export_inventory_spool(spool, "outputs/reports/inventory/recovered.xlsx")
     assert sheets(recovered) == rows
-    assert not spool.exists()
+    assert spool.exists()  # New sources are retained after export.
 
 
 @pytest.mark.parametrize("stage", ["config", "input"])
@@ -499,7 +500,7 @@ def test_inventory_spool_retry_uses_original_export_view(tmp_path, monkeypatch):
     assert data['Inventory'][0]['hostname'] == 'original'
     assert data['Run_Attempts'][0]['status'] == refresh.REFRESHED
     assert canonical == store.path.read_bytes()
-    assert not spool.exists()
+    assert spool.exists()  # New sources are retained after export.
 
 
 def test_1500_inventory_attempts_stream_at_concurrency_five(tmp_path, monkeypatch):
@@ -521,7 +522,7 @@ def test_1500_inventory_attempts_stream_at_concurrency_five(tmp_path, monkeypatc
     assert [int(row['input_position']) for row in data['Run_Attempts']] == list(range(1, 1501))
     assert len(connected) == len(closed) == 1500
     assert len(JsonInventoryStore(tmp_path / 'inventory.json').contexts()) == 1
-    assert list((tmp_path / 'runs').iterdir()) == []
+    assert len(list((tmp_path / 'runs').iterdir())) == 1
 
 @pytest.mark.parametrize('positions', [[], [0, 0], [-1], [2], [True]])
 def test_refresh_invalid_subset_before_connect(tmp_path, monkeypatch, positions):
@@ -541,7 +542,8 @@ def test_refresh_subset_connects_only_selected(tmp_path, monkeypatch):
     assert len(sheets(output)['Run_Attempts']) == 1
 
 
-def test_durable_api_inventory_job_to_saved_sqlite(tmp_path, monkeypatch):
+@pytest.mark.parametrize('requested', [['192.0.2.1', '192.0.2.2'], ['192.0.2.2', '192.0.2.1']])
+def test_durable_api_inventory_job_to_saved_sqlite(tmp_path, monkeypatch, requested):
     """Real HTTP auth/queue, shared runner/resolver, retained r.db and saved GET."""
     import asyncio
     import httpx
@@ -572,16 +574,19 @@ def test_durable_api_inventory_job_to_saved_sqlite(tmp_path, monkeypatch):
                 json={'username': 'runtime-login', 'password': 'runtime-password'})
             assert update.status_code == 204 and update.content == b''
             queued = await client.post('/api/v1/inventory-refresh-jobs', headers=headers,
-                json={'management_ips': ['192.0.2.1', '192.0.2.2']})
+                json={'management_ips': requested})
             assert queued.status_code == 202
             job_id = queued.json()['job_id']
             assert connected == []
-            assert (await client.get('/api/v1/devices')).json() == {'items': []}
+            assert (await client.get('/api/v1/devices')).json() == {'items': [], 'total': 0, 'offset': 0, 'limit': 100}
             result = jobs.run_next(CONFIG, execution_config=ExecutionConfig(2, 0))
             assert result['state'] == 'partial'
             assert result['succeeded'] == result['failed'] == 1
-            assert [item['status'] for item in result['outcomes']] == ['refreshed', 'failed']
-            assert result['outcomes'][1]['error_category'] == 'device_failure'
+            assert [item['management_ip'] for item in result['outcomes']] == requested
+            assert [item['position'] for item in result['outcomes']] == [1, 2]
+            assert [item['status'] for item in result['outcomes']] == [
+                'refreshed' if address == '192.0.2.1' else 'failed' for address in requested]
+            assert next(item for item in result['outcomes'] if item['status'] == 'failed')['error_category'] == 'device_failure'
             assert jobs.run_next(CONFIG) is None
             assert (await client.get('/api/v1/inventory-refresh-jobs/' + job_id)).json()['state'] == 'partial'
             devices = (await client.get('/api/v1/devices')).json()['items']
@@ -730,10 +735,12 @@ def test_job_failure_retains_registered_spool(tmp_path, monkeypatch):
     source = input_file(tmp_path, [target('192.0.2.1')])
     db = ApplicationDatabase(tmp_path / 'app.db')
     db.initialize()
-    jobs = InventoryJobs(db, source)
+    jobs = InventoryJobs(db, source, run_root=tmp_path / "runs")
     path = tmp_path / 'runs' / 'retained'
     def fail(*args, on_spool_created, on_attempt, **kwargs):
-        path.mkdir(parents=True)
+        nonlocal path
+        from orbitflow.result_spool import ResultSpool
+        path = ResultSpool.create(tmp_path / "runs", "inventory_refresh", 1).path
         on_spool_created(path)
         on_attempt((1, '192.0.2.1', (), 'refreshed', 'complete', '', '2026-11-14T00:00:00+00:00', ()))
         progress = jobs.get(job_id)
@@ -788,7 +795,7 @@ def test_http_workbook_publication_unknown_is_distinct(tmp_path, monkeypatch):
         db.close()
 
 
-@pytest.mark.parametrize('failure', ['no_spool', 'registered', 'callback', 'interrupt'])
+@pytest.mark.parametrize('failure', ['no_spool', 'registered', 'callback', 'interrupt', 'wrong_position'])
 def test_job_unfinished_evidence_is_not_device_failure(tmp_path, monkeypatch, failure):
     from orbitflow.backend.database import ApplicationDatabase
     from orbitflow.backend.jobs import InventoryJobs
@@ -797,7 +804,7 @@ def test_job_unfinished_evidence_is_not_device_failure(tmp_path, monkeypatch, fa
     source = input_file(tmp_path, [target('192.0.2.1'), target('192.0.2.2')])
     db = ApplicationDatabase(tmp_path / 'app.db')
     db.initialize()
-    jobs = InventoryJobs(db, source)
+    jobs = InventoryJobs(db, source, run_root=tmp_path / "runs")
     job = jobs.submit('admin', ['192.0.2.2', '192.0.2.1'])
     spool = None
     def fail(*args, on_spool_created, on_attempt, **kwargs):
@@ -808,11 +815,13 @@ def test_job_unfinished_evidence_is_not_device_failure(tmp_path, monkeypatch, fa
         on_spool_created(spool.path)
         if failure == 'registered':
             raise OSError('private')
-        on_attempt((1, '192.0.2.1', (), 'refreshed', 'complete', '', str(NOW), ()))
+        if failure == 'wrong_position':
+            on_attempt((1, '192.0.2.1', (), 'refreshed', 'complete', '', str(NOW), ()))
+        on_attempt((1, '192.0.2.2', (), 'refreshed', 'complete', '', str(NOW), ()))
         if failure == 'interrupt':
             raise KeyboardInterrupt()
         # A duplicate callback must fail closed without overstating completed work.
-        on_attempt((2, '192.0.2.1', (), 'refreshed', 'complete', '', str(NOW), ()))
+        on_attempt((2, '192.0.2.2', (), 'refreshed', 'complete', '', str(NOW), ()))
     monkeypatch.setattr(module, 'refresh_inventory_from_excel', fail)
     try:
         if failure == 'interrupt':
@@ -934,6 +943,10 @@ def test_job_event_replay_queue_bound_and_actor_revocation(tmp_path, monkeypatch
     app = create_app(db, workbook=source, log_root=tmp_path / 'logs', secure_cookies=False)
     async def scenario():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            async def pulse():
+                while True:
+                    await asyncio.sleep(0.01)
+            timer = asyncio.create_task(pulse())
             url = '/api/v1/inventory-refresh-jobs/' + job + '/events'
             assert (await client.get(url)).status_code == 401
             await client.post('/api/v1/auth/login', json={'username': 'admin', 'password': 'test-only-password'})
@@ -943,6 +956,11 @@ def test_job_event_replay_queue_bound_and_actor_revocation(tmp_path, monkeypatch
             assert f"id: {first[0]['event_id']}\n" not in response.text
             assert f"id: {events[-1]['event_id']}\n" in response.text
             assert (await client.get(url, headers={'Last-Event-ID': '-1'})).status_code == 422
+            assert (await client.get(url, headers={'Last-Event-ID': '9223372036854775807'})).status_code == 422
+            with db.engine.connect() as connection:
+                foreign = connection.exec_driver_sql('SELECT event_id FROM inventory_job_events WHERE job_id != ? LIMIT 1', (job,)).scalar_one()
+            assert (await client.get(url, headers={'Last-Event-ID': str(foreign)})).status_code == 422
+            timer.cancel()
     try:
         asyncio.run(scenario())
     finally:

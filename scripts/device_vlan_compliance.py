@@ -26,7 +26,7 @@ def main(argv=None):
     for option in ("teleport-key-path", "teleport-cert-path"):
         run.add_argument(f"--{option}", type=Path)
     for option, default in (("policy", DEFAULT_POLICY), ("config", "orbitflow.toml"),
-                            ("inventory-path", "data/inventory/inventory.json"),
+                            ("inventory-path", "data/application/orbitflow.db"),
                             ("reports-dir", "outputs/reports/vlan_compliance"),
                             ("spool-root", "outputs/runs/vlan_compliance"), ("log-root", "outputs/logs")):
         run.add_argument(f"--{option}", type=Path, default=Path(default))

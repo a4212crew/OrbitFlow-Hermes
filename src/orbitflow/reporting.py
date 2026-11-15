@@ -13,7 +13,7 @@ from orbitflow.capabilities.interfaces import InterfaceService
 from orbitflow.capabilities.vlans import VlanService
 from orbitflow.execution import execute_devices, Progress
 from orbitflow.result_spool import ResultSpool
-from orbitflow.inventory import DeviceInventoryResolver, JsonInventoryStore
+from orbitflow.inventory import DeviceInventoryResolver, open_inventory_store
 from orbitflow.logging import module_logger, sanitize_text
 from orbitflow.targets import REQUIRED_COLUMNS
 from orbitflow.transport import DeviceCredentials, connect_device
@@ -151,18 +151,31 @@ def write_workbook(path, interfaces, database, errors, *, clean=sanitize_text, e
 
 
 @timed('total')
-def run_report(targets, transport_config, *, inventory_path="data/inventory/inventory.json",
+def run_report(targets, transport_config, *, inventory_path="data/application/orbitflow.db",
                reports_dir="outputs/reports/interface_vlan", log_root="outputs/logs", output=None, clock=None,
-               execution_config=None, spool_root=None):
+               execution_config=None, spool_root=None, export=True, inventory_store=None,
+               capabilities=None, scopes=None, authorize_target=None, on_spool_created=None,
+               on_attempt=None, on_collection_complete=None, on_projection=None):
     """Collect interface/VLAN/LAG facts sequentially per device on shared execution.
 
     Isolate capability failures, preserve sanitized evidence in the shared spool,
     and default spools to reports_dir/runs. Reuse complete saved-config aggregation
     from VLAN observation; otherwise retain independent read-only collection.
+    Verified SQLite-backed captures publish independently from committed r.db
+    after collection and before Excel. Such source runs are retained for offline
+    idempotent projection replay even when workbook publication succeeds.
+    export=False collects/publishes only selected core capabilities, returns the
+    retained run path and never renders Excel or collects report-only aggregation.
+    scopes names exact normalized identities; absence covers the full capability.
+    Callbacks run in the spool owner after durable append/completion/projection.
+    authorize_target rechecks permission immediately before each connection.
     """
     output = output if output is not None else sys.stdout
     clock = clock or (lambda: datetime.now(timezone.utc))
     targets = list(targets)
+    from orbitflow.backend.producers import core_selection
+    selection = core_selection(capabilities, scopes)
+    selected, scopes = selection['capabilities'], selection['scopes']
     # Redact known input credentials even if echoed into normalized device text.
     secrets = {value for target in targets for field, value in target.items()
                if field in {"username", "password", "secret", "token", "otp", "private_key"}
@@ -179,15 +192,18 @@ def run_report(targets, transport_config, *, inventory_path="data/inventory/inve
     path = Path(reports_dir) / f"device_interface_vlan_report_{started.strftime('%Y%m%dT%H%M%S_%fZ')}.xlsx"
     spool = ResultSpool.create(spool_root if spool_root is not None else Path(reports_dir) / "runs",
                                "interface_vlan_report", len(targets), clean=clean)
+    if on_spool_created is not None:
+        on_spool_created(spool.path)
     failure_count = 0
-    store = JsonInventoryStore(inventory_path)
+    retained_projection = False
+    store = inventory_store if inventory_store is not None else open_inventory_store(inventory_path)
     with module_logger("reporting", "interface_vlan_report", log_root=log_root) as (logger, _):
         logger.info("Interface/VLAN batch started")
         status(f"Interface/VLAN batch started: {len(targets)} devices")
 
         def collect(item):
             position, target = item
-            resolver = DeviceInventoryResolver(store)
+            resolver = DeviceInventoryResolver(store, sanitize_fact=clean)
             interface_service, vlan_service = InterfaceService(), VlanService()
             interface_rows, database_rows, errors = [], [], []
             def failure(ip, name, stage, exc):
@@ -204,10 +220,14 @@ def run_report(targets, transport_config, *, inventory_path="data/inventory/inve
             label = f"[{position}/{len(targets)}] {identity or '(missing target)'}"
             failures_before = len(errors)
             context, interfaces, vlans, aggregation = None, [], None, None
+            captures = []
             status(f"{label}: input")
             try:
                 if not all(isinstance(target.get(field), str) and target[field].strip() for field in REQUIRED_COLUMNS):
                     raise ValueError("Missing required target field")
+                if authorize_target is not None:
+                    stage = 'authorization'
+                    authorize_target(ip)
                 stage = "connect"
                 status(f"{label}: {stage}")
                 with connect_device(ip, DeviceCredentials(target["username"], target["password"], secret=target.get("secret")), transport_config) as session:
@@ -215,22 +235,42 @@ def run_report(targets, transport_config, *, inventory_path="data/inventory/inve
                     status(f"{label}: {stage}")
                     with DeviceCLI(session) as cli:
                         context = resolver.resolve(session, management_ip=ip, cli=cli)
+                        if authorize_target is not None:authorize_target(ip)
                         name = context.hostname
+                        if not export and not context.serial_number.strip():
+                            raise ValueError('Verified physical identity required')
                         for stage, service in (("interfaces", interface_service), ("vlans", vlan_service)):
+                            if stage == 'interfaces' and 'interfaces' not in selected:
+                                continue
+                            if stage == 'vlans' and not {'forwarding','vlan_objects'}.intersection(selected):
+                                continue
                             status(f"{label}: {stage}")
+                            observed_at = clock()
                             try:
                                 result = service.collect(session, context, cli=cli)
                                 if stage == "interfaces":
                                     interfaces = result
                                 else:
                                     vlans = result
+                                if hasattr(store, 'database') and context.serial_number.strip():
+                                    from orbitflow.backend.producers import core_capture
+                                    if stage == 'interfaces':
+                                        captures.append(core_capture(context.device_id,'interfaces',observed_at,result,scope=scopes['interfaces']))
+                                    else:
+                                        captures.extend([core_capture(context.device_id,capability,observed_at,records,scope=scopes[capability])
+                                            for capability,records in [('forwarding',result.interfaces),('vlan_objects',result.objects)] if capability in selected])
                             except Exception as exc:
                                 failure(ip, name, stage, exc)
+                                if hasattr(store, 'database') and context.serial_number.strip():
+                                    from orbitflow.backend.producers import core_capture
+                                    for capability in (('interfaces',) if stage == 'interfaces' else ('forwarding','vlan_objects')):
+                                        if capability in selected:
+                                            captures.append(core_capture(context.device_id,capability,observed_at,success=False,scope=scopes[capability]))
                         stage = "aggregation"
                         status(f"{label}: {stage}")
                         try:
-                            aggregation = getattr(vlans, "aggregation", None)
-                            if aggregation is None or not aggregation.complete:
+                            aggregation = getattr(vlans, "aggregation", None) if export else None
+                            if export and (aggregation is None or not aggregation.complete):
                                 aggregation = AggregationService().collect(session, context, cli=cli, interfaces=interfaces)
                             if aggregation is not None:
                                 aggregation = aggregation.with_observed(i.port_name for i in interfaces)
@@ -244,7 +284,7 @@ def run_report(targets, transport_config, *, inventory_path="data/inventory/inve
                         status(f"{label}: {stage}")
             except Exception as exc:
                 failure(ip, name, stage, exc)
-            if context is not None:
+            if context is not None and export:
                 status(f"{label}: normalize")
                 try:
                     rows, objects = build_rows(context, interfaces, vlans, aggregation)
@@ -255,10 +295,10 @@ def run_report(targets, transport_config, *, inventory_path="data/inventory/inve
             count = len(errors) - failures_before
             status(f"{label}: completed" + (f" with {count} stage failure(s)" if count else ""))
             from dataclasses import asdict
-            return interface_rows, database_rows, errors, asdict(aggregation) if aggregation else None
+            return interface_rows, database_rows, errors, asdict(aggregation) if aggregation else None, captures
 
         def persist(outcome):
-            nonlocal failure_count
+            nonlocal failure_count, retained_projection
             target = targets[outcome.position - 1]
             if outcome.error_category:
                 category = clean(outcome.error_category)
@@ -269,13 +309,26 @@ def run_report(targets, transport_config, *, inventory_path="data/inventory/inve
                 payload = outcome.value
             failure_count += len(payload[2])
             spool.append(outcome, payload=payload, target=target.get("management_ip", ""), failed=bool(payload[2]))
+            retained_projection = retained_projection or bool(len(payload) > 4 and payload[4])
+            if on_attempt is not None:
+                on_attempt(outcome.position, target.get('management_ip',''), spool._safe(payload))
 
         status(f"Interface/VLAN batch spool: {clean(str(spool.path))}")
         with spool.collection():
             execute_devices(enumerate(targets, 1), collect, config=execution_config, on_outcome=persist)
+        if on_collection_complete is not None:
+            on_collection_complete()
+        if retained_projection:
+            from orbitflow.backend.producers import replay_core_report
+            replay_core_report(spool.path, store.database, on_projection=on_projection)
+        else:
+            from orbitflow.run_catalog import projection_state
+            projection_state(spool,'not_applicable')
+        if not export:
+            return spool.path
         status("Interface/VLAN batch: workbook generation")
         try:
-            export_report_spool(spool.path, path)
+            export_report_spool(spool.path, path, cleanup=not retained_projection)
         except Exception as exc:
             status(f"Interface/VLAN batch: workbook generation failed ({clean(type(exc).__name__)})")
             logger.error("Report workbook write failed", exc_info=exc,
@@ -291,10 +344,10 @@ def export_report_spool(spool_path, path, *, cleanup=True, allow_partial=False):
     """Regenerate offline, including expanded legacy rows, without connections.
 
     Completed collection is required unless allow_partial=True. Successful export
-    removes the spool by default; cleanup=False retains it. Output failure keeps
+    retains new sources; cleanup applies only to legacy unretained sources. Output failure keeps
     the spool for retry and leaves any existing destination workbook unchanged.
     """
-    spool = ResultSpool(spool_path)
+    spool = spool_path if isinstance(spool_path, ResultSpool) else ResultSpool(spool_path)
     if spool.manifest['task'] != 'interface_vlan_report':
         raise ValueError('Not an Interface/VLAN report spool')
     def consume(run):

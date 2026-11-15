@@ -20,7 +20,7 @@ def main(argv=None):
         parser.add_argument(f"--{option}", required=True)
     parser.add_argument("--teleport-key-path", type=Path)
     parser.add_argument("--teleport-cert-path", type=Path)
-    parser.add_argument("--inventory-path", type=Path, default=Path("data/inventory/inventory.json"))
+    parser.add_argument("--inventory-path", type=Path, default=Path("data/application/orbitflow.db"))
     parser.add_argument("--backups-dir", type=Path, default=Path("outputs/backups/configuration"))
     parser.add_argument("--log-root", type=Path, default=Path("outputs/logs"))
     parser.add_argument("--config", type=Path, default=Path("orbitflow.toml"))

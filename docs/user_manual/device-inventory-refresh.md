@@ -6,7 +6,7 @@
 Run from the repository root with Python 3.11+, installed `requirements.txt`, `PYTHONPATH=src` if required, and an authenticated `tsh` profile. The input workbook contains approved device targets; credential material must not be committed. Provide all four required Teleport routing options: `--proxy`, `--cluster`, `--bastion-host`, `--bastion-user` (strings). Linux Teleport key/certificate file paths may be required; supply `--teleport-key-path` and `--teleport-cert-path` (optional paths, default unset). No script here performs configuration apply.
 
 ## Inputs and defaults
-Required positional `excel_path` (Excel filename); required Teleport routing strings as above. Optional paths: `--inventory-path` (`data/inventory/inventory.json`), `--reports-dir` (`outputs/reports/inventory`), `--spool-root` (`outputs/runs/inventory_refresh`), `--log-root` (`outputs/logs`), `--config` (`orbitflow.toml`), and optional key/cert paths (unset). File paths are relative to working directory unless absolute.
+Required positional `excel_path` (Excel filename); required Teleport routing strings as above. Optional paths: `--inventory-path` (`data/application/orbitflow.db`), `--reports-dir` (`outputs/reports/inventory`), `--spool-root` (`outputs/runs/inventory_refresh`), `--log-root` (`outputs/logs`), `--config` (`orbitflow.toml`), and optional key/cert paths (unset). File paths are relative to working directory unless absolute.
 
 ## Examples
 Linux:
@@ -18,7 +18,7 @@ Windows PowerShell (using an already authenticated Teleport profile):
 python scripts/device_inventory_refresh.py .\outputs\devices.xlsx --proxy teleport.example.net:443 --cluster example-cluster --bastion-host example-bastion --bastion-user example-user
 ```
 ## Expected outcomes and troubleshooting
-Successful runs update the configured inventory JSON and create a uniquely named `inventory_<UTC timestamp>_<UUID>.xlsx` in the reports directory. Terminal prints `Inventory refresh started.` and `Inventory workbook saved in the configured reports directory. Review Run_Attempts for target failures.` Review the workbook `Run_Attempts` sheet for per-target failures. Missing/bad input, transport failures or output-path problems can produce a sanitized `Inventory refresh/export failed` message; inspect application/inventory logs and retained spool. Device changes are not performed. See [repository setup](../../README.md).
+Successful runs update the configured inventory store (application SQLite by default; explicit JSON paths remain supported) and create a uniquely named `inventory_<UTC timestamp>_<UUID>.xlsx` in the reports directory. Terminal prints `Inventory refresh started.` and `Inventory workbook saved in the configured reports directory. Review Run_Attempts for target failures.` Review the workbook `Run_Attempts` sheet for per-target failures. Missing/bad input, transport failures or output-path problems can produce a sanitized `Inventory refresh/export failed` message; inspect application/inventory logs and retained spool. Device changes are not performed. See [repository setup](../../README.md).
 
 ## Interactive console adapter (Issue #123)
 
@@ -58,4 +58,28 @@ observation can supersede an identity capture. The resolver then raises
 processing rather than using obsolete hostname/platform/address facts. Saved
 latest facts and newer attempt metadata remain intact. Request a new explicit
 collection after investigating concurrent runs; this is not an instruction to
-retry configuration. The CLI still uses its existing JSON store at this checkpoint.
+retry configuration. The CLI now defaults to application SQLite; explicit JSON paths retain the historical store contract.
+
+
+Issue #170's optional Python `target_addresses` selection preserves the supplied
+address order; spool/callback positions are one-based within that selection.
+The shared workbook loader still rejects empty device input by default.
+Header-only administration is explicitly enabled with `allow_empty=True`; this
+does not make an empty collection valid. CLI inventory storage now defaults to canonical SQLite; export defaults remain
+unchanged. Explicit JSON paths keep their prior behavior. See the
+[backend contract](../operations/api/backend-foundation.md) for injected SQLite
+store, no-export jobs and target administration behavior.
+
+
+Default application state starts empty. On a fresh successful collection only,
+a unique historical vendor/serial match can preserve its old device ID without
+copying earlier facts or addresses. Failed/unrequested targets are not backfilled.
+Existing console profiles remain unchanged; select the SQLite path explicitly to
+adopt canonical storage. See the [foundation compatibility contract](../operations/api/backend-foundation.md#canonical-inventory-and-historical-compatibility).
+
+
+New shared-spool runs retain their source `r.db` after successful output and register
+central provenance before collection. Configuration and backup sources are protected.
+Existing recovery commands and artifact identities remain unchanged; historical
+unretained manifests keep their prior cleanup semantics. See the
+[retention and selected cleanup contract](../operations/api/backend-foundation.md#universal-cli-retention-protected-exports-and-selected-cleanup-2026-11-15).

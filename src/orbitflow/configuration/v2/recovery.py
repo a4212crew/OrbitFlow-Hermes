@@ -34,6 +34,41 @@ def _retained_index(path):
         raise PlanError('invalid retained observation store') from exc
 
 
+def validate_retained_observation(requests,spool,index,*,now,max_evidence_age=3600,allow_unverified_legacy=False):
+    """Shared exact provenance/outcome/age gate for offline backend/CLI planning."""
+    targets=list(dict.fromkeys(r['inputs']['management_ip'] for r in requests if BY_ID[r['template_id']].family!='All'))
+    manifest = spool.manifest
+    require(manifest.get('task') == 'configuration_observation_v2', 'wrong observation task')
+    require(manifest.get('collection_complete') is True, 'incomplete observation collection')
+    binding = manifest.get('binding')
+    legacy = binding is None
+    if legacy:
+        require(allow_unverified_legacy, 'legacy provenance requires explicit diagnostic recovery')
+    else:
+        require(type(binding) is dict and binding == dict(
+            request_digest=request_digest(requests), workbook_digest=getattr(requests,'source_digest',None)),
+            'observation source binding mismatch')
+    require(len(index) == len(targets), 'observation target count mismatch')
+    for position, target in enumerate(targets, 1):
+        record = index.get(position)
+        require(record['target'] == target, 'observation target order mismatch')
+        obs = record['payload']
+        require(type(obs) is dict, 'invalid observation payload')
+        require((record['status'] == 'failed' and obs == {'status': 'evidence_unavailable'})
+                or (record['status'] == 'success' and obs.get('status') == 'live_read_only'),
+                'observation outcome mismatch')
+        if obs.get('status') == 'live_read_only':
+            require(obs.get('identity', {}).get('management_ip') == target,
+                    'observation identity mismatch')
+            if not legacy:
+                try:
+                    age = (now - datetime.fromisoformat(obs['observed_at'])).total_seconds()
+                except (KeyError, TypeError, ValueError):
+                    require(False, 'evidence time unavailable')
+                require(0 <= age <= max_evidence_age, 'stale observation evidence')
+    return legacy
+
+
 @timed('offline_recovery_total')
 def recover(workbook, spool_path, output, *, allow_unverified_legacy=False,
             max_evidence_age=3600, now=None):
@@ -58,35 +93,7 @@ def recover(workbook, spool_path, output, *, allow_unverified_legacy=False,
     targets = list(dict.fromkeys(r['inputs']['management_ip'] for r in requests
                                 if BY_ID[r['template_id']].family != 'All'))
     with _retained_index(spool_path) as (spool, index):
-        manifest = spool.manifest
-        require(manifest.get('task') == 'configuration_observation_v2', 'wrong observation task')
-        require(manifest.get('collection_complete') is True, 'incomplete observation collection')
-        binding = manifest.get('binding')
-        legacy = binding is None
-        if legacy:
-            require(allow_unverified_legacy, 'legacy provenance requires explicit diagnostic recovery')
-        else:
-            require(type(binding) is dict and binding == dict(
-                request_digest=request_digest(requests), workbook_digest=requests.source_digest),
-                'observation source binding mismatch')
-        require(len(index) == len(targets), 'observation target count mismatch')
-        for position, target in enumerate(targets, 1):
-            record = index.get(position)
-            require(record['target'] == target, 'observation target order mismatch')
-            obs = record['payload']
-            require(type(obs) is dict, 'invalid observation payload')
-            require((record['status'] == 'failed' and obs == {'status': 'evidence_unavailable'})
-                    or (record['status'] == 'success' and obs.get('status') == 'live_read_only'),
-                    'observation outcome mismatch')
-            if obs.get('status') == 'live_read_only':
-                require(obs.get('identity', {}).get('management_ip') == target,
-                        'observation identity mismatch')
-                if not legacy:
-                    try:
-                        age = (now - datetime.fromisoformat(obs['observed_at'])).total_seconds()
-                    except (KeyError, TypeError, ValueError):
-                        require(False, 'evidence time unavailable')
-                    require(0 <= age <= max_evidence_age, 'stale observation evidence')
+        legacy=validate_retained_observation(requests,spool,index,now=now,max_evidence_age=max_evidence_age,allow_unverified_legacy=allow_unverified_legacy)
         # Reuse the leased SQLite index; no recollection or manifest transition.
         observations = bounded_observations(spool)
         result = None

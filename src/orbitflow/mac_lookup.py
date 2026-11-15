@@ -13,7 +13,7 @@ from orbitflow.capabilities.vlans import VlanService
 from orbitflow.execution import execute_devices
 from orbitflow.result_spool import ResultSpool
 from orbitflow.excel_output import write_tables
-from orbitflow.inventory import DeviceInventoryResolver, JsonInventoryStore
+from orbitflow.inventory import DeviceInventoryResolver, open_inventory_store
 from orbitflow.logging import module_logger, sanitize_text
 from orbitflow.transport import connect_device, DeviceCredentials
 from orbitflow.vendors.common import DeviceCLI
@@ -26,6 +26,10 @@ from orbitflow.run_timing import timed
 
 class TargetResolutionError(ValueError):
     """Fixed safe diagnostic for exact target selection before any connection."""
+
+
+class _AuthorizationDenied(PermissionError):
+    """The permission callback failed before any device connection."""
 
 
 def validate_vlan(value):
@@ -53,12 +57,14 @@ def resolve_target(targets, address):
     return matches[0]
 
 
-def collect_device(target, transport_config, store, *, mac=None, vlan=None, xr_location='0/RP0/CPU0'):
+def collect_device(target, transport_config, store, *, mac=None, vlan=None, xr_location='0/RP0/CPU0', capture=False,authorize_target=None):
     """One connection; optional enrichment failures retain usable MAC observations.
 
     Main-sheet destination falls back to display-only original attachment;
     Details and description ownership always retain exact resolution evidence.
     Fixed CLI/menu stage notices never include collected evidence or credentials.
+    capture=True adds a trailing durable normalized envelope for SQLite-backed
+    full/exact-MAC runs. Default return shape and legacy exceptions are unchanged.
     """
     if mac is not None:
         mac = normalize_mac(mac)
@@ -68,13 +74,31 @@ def collect_device(target, transport_config, store, *, mac=None, vlan=None, xr_l
     ip = str(ip_address(target['management_ip']))
     from orbitflow.terminal_progress import worker_stage
     errors = []
+    def clean_fact(value):
+        value=sanitize_text(value)
+        for secret in sorted({target[key] for key in ('username','password','secret') if target.get(key)},key=len,reverse=True):
+            value=value.replace(secret,'[REDACTED]')
+        return value
     worker_stage('connect')
+    if authorize_target is not None:
+        try:
+            authorize_target(ip)
+        except Exception:
+            raise _AuthorizationDenied('Target authorization did not succeed') from None
     with connect_device(ip, DeviceCredentials(target['username'], target['password'], secret=target.get('secret')), transport_config) as session:
         with DeviceCLI(session) as cli:
             worker_stage('inventory')
-            context = DeviceInventoryResolver(store).resolve(session, management_ip=ip, cli=cli)
+            context = DeviceInventoryResolver(store, sanitize_fact=clean_fact).resolve(session, management_ip=ip, cli=cli)
+            if authorize_target is not None:authorize_target(ip)
             worker_stage('collect')
-            snapshot = MacService(xr_location=xr_location).collect(session, context, cli=cli)
+            captured_at = datetime.now(timezone.utc)
+            try:
+                snapshot = MacService(xr_location=xr_location).collect(session, context, cli=cli)
+            except Exception as exc:
+                if capture and hasattr(store,'database') and context.serial_number.strip():
+                    from orbitflow.backend.mac_projection import mac_capture
+                    return [[],[],[],[[ip,'mac',type(exc).__name__]],[],mac_capture(context.device_id,captured_at,mac=mac,vlan=vlan)]
+                raise
             interfaces, vlans, bridges = (), None, None
             for stage, service in [('interfaces', InterfaceService()), ('vlans', VlanService()),
                                    *([('bridges', BridgeDomainService())] if context.platform == 'cisco_xr' else [])]:
@@ -124,14 +148,25 @@ def collect_device(target, transport_config, store, *, mac=None, vlan=None, xr_l
                                     attachment.backup, attachment.static_count if attachment.static_count is not None else '',
                                     attachment.bvi_count if attachment.bvi_count is not None else '',
                                     '; '.join(f'{k}: {v}' for k, v in domain.counts), 'show l2vpn bridge-domain'])
-    return [main, details, totals, errors, bridge_rows]
+    result = [main, details, totals, errors, bridge_rows]
+    if capture and hasattr(store,'database') and context.serial_number.strip():
+        from orbitflow.backend.mac_projection import mac_capture
+        result.append(mac_capture(context.device_id,captured_at,snapshot,mac=mac,vlan=vlan,observations=observations))
+    return result
 
 
 @timed('total')
-def run_lookup(targets, transport_config, *, mac=None, vlan=None, inventory_path='data/inventory/inventory.json',
+def run_lookup(targets, transport_config, *, mac=None, vlan=None, inventory_path='data/application/orbitflow.db',
                reports_dir='outputs/reports/mac_table', spool_root='outputs/runs/mac_table',
-               log_root='outputs/logs', execution_config=None, xr_location='0/RP0/CPU0'):
-    """Persist bounded per-device outcomes and produce one seven-column workbook."""
+               log_root='outputs/logs', execution_config=None, xr_location='0/RP0/CPU0',
+               export=True,inventory_store=None,authorize_target=None,on_spool_created=None,
+               on_attempt=None,on_collection_complete=None,on_projection=None):
+    """Persist bounded outcomes; export=False returns retained evidence without Excel.
+
+    Callbacks execute on the owner after durable append/completion/projection;
+    permission checks execute immediately before each device connection. VLAN
+    publication needs complete normalized mapping proof, independent of export.
+    """
     if mac is not None:
         mac = normalize_mac(mac)
     if vlan is not None:
@@ -144,21 +179,35 @@ def run_lookup(targets, transport_config, *, mac=None, vlan=None, inventory_path
         value = sanitize_text(value)
         return pattern.sub('[REDACTED]', value) if pattern else value
     spool = ResultSpool.create(spool_root, 'mac_table', len(targets), clean=clean)
-    store = JsonInventoryStore(inventory_path)
+    if on_spool_created is not None:
+        on_spool_created(spool.path)
+    store = inventory_store if inventory_store is not None else open_inventory_store(inventory_path)
     path = Path(reports_dir) / f'mac_table_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}_{uuid4().hex}.xlsx'
     with module_logger('mac_table', 'mac_table', log_root=log_root) as (logger, _):
         def worker(item):
             _, target = item
-            return collect_device(target, transport_config, store, mac=mac, vlan=vlan, xr_location=xr_location)
+            return collect_device(target, transport_config, store, mac=mac, vlan=vlan, xr_location=xr_location,capture=True,authorize_target=authorize_target)
         def persist(outcome):
             ip = targets[outcome.position - 1].get('management_ip', '')
-            payload = outcome.value if not outcome.error_category else [[], [], [], [[ip, 'collection', outcome.error_category]]]
+            payload = outcome.value if not outcome.error_category else [[], [], [], [[ip, 'authorization' if outcome.error_category=='_AuthorizationDenied' else 'collection', outcome.error_category]]]
             for detail in payload[1]:
                 detail[0] = f'{outcome.position}/{detail[0]}'
             spool.append(outcome, payload=payload, target=ip, failed=bool(payload[3]))
+            if on_attempt is not None:
+                on_attempt(outcome.position,ip,spool._safe(payload))
             logger.info('MAC device outcome', extra={'management_ip': clean(ip), 'error_category': 'partial_or_failed' if payload[3] else ''})
         with spool.collection():
             execute_devices(enumerate(targets, 1), worker, config=execution_config, on_outcome=persist)
+        if on_collection_complete is not None:
+            on_collection_complete()
+        if hasattr(store,'database'):
+            from orbitflow.backend.mac_projection import replay_mac_run
+            replay_mac_run(spool.path,store.database,on_projection=on_projection)
+        else:
+            from orbitflow.run_catalog import projection_state
+            projection_state(spool,'not_applicable')
+        if not export:
+            return spool.path
         export_mac_spool(spool.path, path)
     return path
 
@@ -166,7 +215,7 @@ def run_lookup(targets, transport_config, *, mac=None, vlan=None, inventory_path
 @timed('sqlite_project_excel_publication')
 def export_mac_spool(spool_path, path, *, allow_partial=False):
     """Offline regeneration; retain normalized spool after successful export."""
-    spool = ResultSpool(spool_path)
+    spool = spool_path if isinstance(spool_path, ResultSpool) else ResultSpool(spool_path)
     if spool.manifest['task'] != 'mac_table':
         raise ValueError('Not a MAC table spool')
     def consume(run):

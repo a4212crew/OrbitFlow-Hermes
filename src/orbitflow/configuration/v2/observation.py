@@ -13,7 +13,7 @@ from orbitflow.compliance.resolvers import evidence, resolver_for
 from orbitflow.compliance.vlan import safe_data
 from orbitflow.configuration.plans import identity, require
 from orbitflow.execution import execute_devices
-from orbitflow.inventory import DeviceInventoryResolver, JsonInventoryStore
+from orbitflow.inventory import DeviceInventoryResolver, open_inventory_store
 from orbitflow.logging import sanitize_text, module_logger
 from orbitflow.result_spool import ResultSpool
 from orbitflow.transport import connect_device
@@ -48,8 +48,8 @@ def snapshot(context, interfaces, vlans, *, clean=sanitize_text):
 
 
 @timed('collection')
-def collect(requests, credentials, transport_config, *, inventory_path="data/inventory/inventory.json",
-            spool_root="outputs/runs/configuration_observation", execution_config=None, progress=None):
+def collect(requests, credentials, transport_config, *, inventory_path="data/application/orbitflow.db",
+            spool_root="outputs/runs/configuration_observation", execution_config=None, progress=None,authorize_target=None,on_spool_created=None,on_attempt=None):
     """Credentials are an in-memory IP->DeviceCredentials map, never workbook data.
 
     Manual-only IPs are excluded before credential lookup or connection. Mixed
@@ -75,7 +75,8 @@ def collect(requests, credentials, transport_config, *, inventory_path="data/inv
     spool = ResultSpool.create(spool_root, "configuration_observation_v2", len(ips))
     spool.bind(dict(request_digest=request_digest(requests), workbook_digest=source_digest))
     spool.clean = clean
-    store = JsonInventoryStore(inventory_path)
+    if on_spool_created is not None:on_spool_created(spool.path)
+    store = open_inventory_store(inventory_path)
 
     def event(stage, ip="-", category="-", identity="-"):
         message = clean(f"{ip}: {stage}; identity={identity}")
@@ -87,6 +88,7 @@ def collect(requests, credentials, transport_config, *, inventory_path="data/inv
 
     def worker(ip):
         event("connect", ip)
+        if authorize_target is not None:authorize_target(ip)
         require(ip in credentials, "target credentials unavailable or ambiguous")
         with connect_device(ip, credentials[ip], transport_config) as session:
             with DeviceCLI(session) as cli:
@@ -127,6 +129,7 @@ def collect(requests, credentials, transport_config, *, inventory_path="data/inv
         ip = ips[outcome.position - 1]
         payload = outcome.value if not outcome.error_category else dict(status="evidence_unavailable")
         spool.append(outcome, target=ip, payload=payload, failed=bool(outcome.error_category))
+        if on_attempt is not None:on_attempt(outcome.position,ip,'failed' if outcome.error_category else 'success')
         counts[bool(outcome.error_category)] += 1
         event("failed" if outcome.error_category else "completed", ip,
               category=clean(outcome.error_category) if outcome.error_category else "-",

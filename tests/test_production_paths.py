@@ -20,7 +20,7 @@ def test_command_paths(monkeypatch, kind, override):
     runner = Mock()
     monkeypatch.setattr(command, 'run_report' if kind == 'report' else 'run_backup', runner)
     monkeypatch.setattr(command, 'load_targets', Mock(return_value=[]))
-    paths = {'inventory_path': 'data/inventory/inventory.json', 'log_root': 'outputs/logs'}
+    paths = {'inventory_path': 'data/application/orbitflow.db', 'log_root': 'outputs/logs'}
     paths.update({'reports_dir': 'outputs/reports/interface_vlan', 'spool_root': 'outputs/runs/interface_vlan_report'}
                  if kind == 'report' else {'backups_dir': 'outputs/backups/configuration'})
     args = ['targets.xlsx', '--proxy', 'proxy', '--cluster', 'cluster',
@@ -39,8 +39,8 @@ def test_default_report_recovery_paths(tmp_path, monkeypatch):
 
     monkeypatch.chdir(tmp_path)
     install_fakes(monkeypatch)
-    store = Mock(wraps=reporting.JsonInventoryStore)
-    monkeypatch.setattr(reporting, 'JsonInventoryStore', store)
+    store = Mock(wraps=reporting.open_inventory_store)
+    monkeypatch.setattr(reporting, 'open_inventory_store', store)
     original = reporting.write_workbook
     monkeypatch.setattr(reporting, 'write_workbook', Mock(side_effect=OSError('fixture failure')))
     targets = [dict(management_ip='192.0.2.1', username='synthetic-user', password='synthetic-password')]
@@ -50,19 +50,19 @@ def test_default_report_recovery_paths(tmp_path, monkeypatch):
             '--bastion-host', 'host', '--bastion-user', 'user']
     with pytest.raises(SystemExit, match='Interface/VLAN report failed'):
         command.main(args)
-    store.assert_called_once_with(Path('data/inventory/inventory.json'))
+    store.assert_called_once_with(Path('data/application/orbitflow.db'))
     root = Path('outputs/runs/interface_vlan_report')
     spool = next(root.iterdir())
     assert 'synthetic-password' not in ''.join(p.read_text() for p in spool.glob('*.json*'))
     monkeypatch.setattr(reporting, 'write_workbook', original)
     monkeypatch.setattr(reporting, 'connect_device', Mock(side_effect=AssertionError('no recollection')))
     path = reporting.export_report_spool(spool, 'outputs/reports/interface_vlan/recovered.xlsx')
-    assert path.is_file() and not spool.exists()
+    assert path.is_file() and spool.exists()
     loader.return_value = []
     path = command.main(args)
     assert path.parent == Path('outputs/reports/interface_vlan')
     assert path.name.startswith('device_interface_vlan_report_')
-    assert not list(root.iterdir())
+    assert len(list(root.iterdir())) == 2
     assert list(Path('outputs/logs/reporting').glob('*/interface_vlan_report.log'))
     assert not any(Path(p).exists() for p in ('reports', 'backups', 'logs', 'data/live_validation'))
 
@@ -83,7 +83,11 @@ def test_default_backup_paths_security_and_isolation(tmp_path, monkeypatch):
     captures = list(folder.glob('*.txt'))
     assert len(captures) == 1 and '[REDACTED]' in captures[0].read_text()
     assert 'fixture-password' not in captures[0].read_text()
-    assert Path('data/inventory/inventory.json').is_file()
+    assert Path('data/application/orbitflow.db').is_file()
+    import sqlite3
+    with sqlite3.connect('data/application/orbitflow.db') as db:
+        assert db.execute('SELECT count(*) FROM configuration_backups').fetchone()[0]==0
+    assert not Path('data/inventory/inventory.json').exists()
     assert legacy.read_text() == 'legacy sentinel'
     assert client.closes == channel.close_calls == 1
     book = load_workbook(folder / 'failed_devices.xlsx')

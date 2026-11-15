@@ -60,7 +60,7 @@ def main(argv=None):
     apply.add_argument('--connection-start-interval', type=float, default=1.0)
     apply.add_argument('--connection-retry-delay', type=float, default=5.0)
     apply.add_argument('--authority-dir', default='data/configuration/execution')
-    apply.add_argument('--inventory-path', default='data/inventory/inventory.json')
+    apply.add_argument('--inventory-path', default='data/application/orbitflow.db')
     apply.add_argument('--run-root', default='outputs/runs/configuration_execution')
     apply.add_argument('--backups-dir', help='Explicit external backup root; default: RUN/backups')
     for name in ('proxy', 'cluster', 'bastion-host', 'bastion-user'):

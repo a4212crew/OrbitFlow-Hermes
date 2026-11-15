@@ -178,7 +178,7 @@ def test_run_exports_both_reports_before_cleanup(tmp_path, monkeypatch):
     path = app.run_compliance([], None, reports_dir=tmp_path, methodology_report=True)
     assert path.exists()
     assert (tmp_path / ('methodology_resolution_' + spool.path.name + '.xlsx')).exists()
-    assert not spool.path.exists()
+    assert spool.path.exists()  # Both reports retain the authoritative source.
 
 
 @pytest.mark.parametrize('statement,expected', [

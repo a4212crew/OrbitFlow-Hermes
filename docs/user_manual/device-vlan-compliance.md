@@ -6,7 +6,7 @@
 Run from the repository root with Python 3.11+, installed `requirements.txt`, `PYTHONPATH=src` if required, and an authenticated `tsh` profile. The input workbook contains approved device targets; credential material must not be committed. Provide all four required Teleport routing options: `--proxy`, `--cluster`, `--bastion-host`, `--bastion-user` (strings). Linux Teleport key/certificate file paths may be required; supply `--teleport-key-path` and `--teleport-cert-path` (optional paths, default unset). No script here performs configuration apply.
 
 ## Commands and inputs
-**`run`:** positional `excel_path` (path), four required Teleport routing strings, optional key/cert paths (unset). Optional paths `--policy` (the application's `DEFAULT_POLICY`), `--config` (`orbitflow.toml`), `--inventory-path` (`data/inventory/inventory.json`), `--reports-dir` (`outputs/reports/vlan_compliance`), `--spool-root` (`outputs/runs/vlan_compliance`), `--log-root` (`outputs/logs`). Boolean flags `--keep-spool` (default false) and `--methodology-report` (default false).
+**`run`:** positional `excel_path` (path), four required Teleport routing strings, optional key/cert paths (unset). Optional paths `--policy` (the application's `DEFAULT_POLICY`), `--config` (`orbitflow.toml`), `--inventory-path` (`data/application/orbitflow.db`), `--reports-dir` (`outputs/reports/vlan_compliance`), `--spool-root` (`outputs/runs/vlan_compliance`), `--log-root` (`outputs/logs`). Boolean flags `--keep-spool` (default false) and `--methodology-report` (default false).
 
 **`export`:** required positional `spool_path` and `output_path` (paths). Optional `--log-root` (`outputs/logs`), `--keep-spool` (false), `--allow-partial` (false), `--methodology-report` (false). `export` does not require Teleport access.
 
@@ -94,3 +94,26 @@ See the [audit and owner validation steps](../operations/issue-162-processing-au
 ## Shared run processing (Issue #162)
 
 New applicable run results use direct run-specific SQLite persistence and sanitized stage timing. Existing inputs, arguments, menus and public outputs remain unchanged; explicit historical recovery never recollects. See the [processing/recovery guide](run-processing.md) for storage, retention, timing fields, Linux/Windows checks and limitations.
+
+
+Issue #170 inventory compatibility: new workflow defaults/new console profiles
+select `data/application/orbitflow.db`. Explicit JSON paths and existing profiles
+retain their existing storage behavior. No historical observations are imported;
+only a freshly verified unique vendor/serial can preserve an old device ID.
+See the [shared inventory contract](../operations/api/backend-foundation.md#canonical-inventory-and-historical-compatibility).
+
+
+New shared-spool runs retain their source `r.db` after successful output and register
+central provenance before collection. Configuration and backup sources are protected.
+Existing recovery commands and artifact identities remain unchanged; historical
+unretained manifests keep their prior cleanup semantics. See the
+[retention and selected cleanup contract](../operations/api/backend-foundation.md#universal-cli-retention-protected-exports-and-selected-cleanup-2026-11-15).
+
+
+SQLite-backed collections now retain explicit policy-content/evidence capture
+identities and publish normalized compliance history independently of Excel.
+Failed/incomplete/stale assessments preserve prior valid state; `unable_to_assess`
+remains explicit. Legacy sources are never silently reinterpreted. See the
+[HTTP resource contract](../operations/api/backend-foundation.md#compliance-and-configuration-backup-resources)
+for saved queries, authorized jobs, SSE and audited offline projection replay.
+CLI policy semantics and report columns are unchanged.

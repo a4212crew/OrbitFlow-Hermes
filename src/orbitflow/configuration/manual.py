@@ -31,7 +31,7 @@ from orbitflow.result_spool import ResultSpool, ResultJournal
 from orbitflow.progress import Progress
 from orbitflow.logging import sanitize_text, module_logger
 from orbitflow.transport import connect_device
-from orbitflow.inventory import DeviceInventoryResolver, JsonInventoryStore
+from orbitflow.inventory import DeviceInventoryResolver, open_inventory_store
 from orbitflow.capabilities.configuration import ConfigurationService
 from orbitflow.capabilities.save import save_configuration
 from orbitflow.vendors.common import DeviceCLI, CLICleanupError, normalize_output
@@ -211,10 +211,11 @@ def summary(rows, execution_config=ExecutionConfig(1), settings=CaptureSettings(
 @timed('total')
 def execute(rows, *, profile, password, confirmation_digest, credentials, transport_config,
             execution_config=ExecutionConfig(1), settings=CaptureSettings(),
-            inventory_path='data/inventory/inventory.json',
+            inventory_path='data/application/orbitflow.db',
             run_root='outputs/runs/manual_configuration',
             backups_dir='outputs/backups/configuration', progress=None, on_started=None,
-            reports_dir='outputs/reports/manual_configuration', on_output=None):
+            reports_dir='outputs/reports/manual_configuration', on_output=None,
+            authorize_target=None, cancellation_requested=None, export_report=True):
     """Apply only after local password and summary-bound explicit confirmation.
 
     Each device group owns one connection and live shell across ordered rows.
@@ -223,6 +224,9 @@ def execute(rows, *, profile, password, confirmation_digest, credentials, transp
     source workbooks must be protected. Save status describes automatic save only.
     Returns a retained run path. Refreshes one consolidated report per device via the
     scheduler and optional on_output(Path); export failures retain offline recovery.
+    Optional authorization/cancellation callbacks run at safe boundaries, never
+    interrupt a channel or replay writes. export_report=False retains evidence
+    without creating Excel; standalone callers keep the original default.
     """
     authorize(profile, password)  # Before allocation, connection, identity or backup.
     rows = deepcopy(rows)
@@ -317,20 +321,26 @@ def execute(rows, *, profile, password, confirmation_digest, credentials, transp
     spool = ResultSpool.create(run_root, 'manual_configuration', len(groups), clean=sanitize_text, short_name=True)
     journal = ResultJournal(spool.path / 'events.jsonl', clean=sanitize_text)
     backup = BackupWriter(Path(backups_dir) / spool.path.name, datetime.now(timezone.utc), exact_directory=True)
-    store = JsonInventoryStore(inventory_path)
+    store = open_inventory_store(inventory_path)
     # Recovery needs source identity/counts, never a replayable command workbook.
     input_rows = [dict(source_row=r['source_row'], management_ip=r['management_ip'],
                        total=len(r['commands']), error=r['error']) for r in rows]
     journal.append(safe_record(dict(kind='input', rows=input_rows, summary=bound, settings=asdict(settings))))
+    from orbitflow.run_catalog import artifact_root
+    artifact_root(spool,'backups',backup.path)
+    artifact_root(spool,'manual_reports',Path(reports_dir)/spool.path.name)
     if on_started:
         on_started(spool.path)
     report_directory = Path(reports_dir) / spool.path.name
     report_directory.mkdir(parents=True, exist_ok=False)
     report_output = report_directory / ('manual_output_' + spool.path.name + '.xlsx')
     # Publish pending rows before any worker connects; later refreshes replace atomically.
-    regenerate_report(spool.path, report_output)
+    if export_report:
+        regenerate_report(spool.path, report_output)
     cancelled = Event()
     def checkpoint():
+        if cancellation_requested is not None and cancellation_requested():
+            cancelled.set()
         if cancelled.is_set():
             raise KeyboardInterrupt()
     with interrupt_guard(cancelled), Progress(progress) as reporter, module_logger('manual_configuration', 'execution') as (logger, log_path):
@@ -384,6 +394,8 @@ def execute(rows, *, profile, password, confirmation_digest, credentials, transp
                             stopped = True
                         else:
                             checkpoint()
+                            if authorize_target is not None:
+                                authorize_target(ip)
                             if session is None:
                                 phase = 'connection establishment'
                                 if ip not in credentials:
@@ -456,6 +468,8 @@ def execute(rows, *, profile, password, confirmation_digest, credentials, transp
                             phase = 'command capture'
                             for index, command in enumerate(source['commands'], 1):
                                 checkpoint()
+                                if authorize_target is not None:
+                                    authorize_target(ip)
                                 row.update(attempted=index, last_command=index)
                                 event(ip, 'command_intent', source_row=source['source_row'], command_index=index, command_total=row['total'], source_line=source.get('command_lines', list(range(1, row['total'] + 1)))[index - 1], command=command)
                                 record('CHECK', '')  # Check durable capture before transmission.
@@ -525,6 +539,8 @@ def execute(rows, *, profile, password, confirmation_digest, credentials, transp
                     reason = ''
                     try:
                         checkpoint()
+                        if authorize_target is not None:
+                            authorize_target(ip)
                         record('CHECK', '')
                         event(ip, 'device_save_intent')
                         save = 'Unknown'
@@ -572,6 +588,8 @@ def execute(rows, *, profile, password, confirmation_digest, credentials, transp
                 cancelled.set()
                 raise
             ip = list(groups)[outcome.position - 1]
+            if not export_report:
+                return
             try:
                 output = regenerate_report(spool.path, report_output, replace=True)
                 event(ip, 'report_exported', output=str(output.resolve()))

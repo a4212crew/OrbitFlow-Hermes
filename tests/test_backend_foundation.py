@@ -75,7 +75,8 @@ def test_transaction_rollback_and_schema_rejection(database):
 
 
 def test_auth_csrf_revoke_logging(database, tmp_path):
-    asyncio.run(_auth_flow(database, tmp_path))
+    from test_backend_events import run_scenario
+    run_scenario(lambda:_auth_flow(database,tmp_path))
 
 
 async def _auth_flow(database, tmp_path):
@@ -91,7 +92,7 @@ async def _auth_flow(database, tmp_path):
     assert login.status_code == 200
     csrf = login.json()['csrf_token']
     assert (await client.get('/api/v1/auth/me')).json()['role'] == 'admin'
-    assert (await client.get('/api/v1/devices')).json() == {'items': []}
+    assert (await client.get('/api/v1/devices')).json() == {'items': [], 'total': 0, 'offset': 0, 'limit': 100}
     assert (await client.post('/api/v1/auth/logout')).status_code == 403
     assert (await client.post('/api/v1/auth/logout', headers={'X-CSRF-Token':csrf})).status_code == 204
     assert (await client.get('/api/v1/auth/me')).status_code == 401
@@ -185,20 +186,22 @@ def test_forbidden_unexpected_error_and_openapi(database, tmp_path, monkeypatch)
             await client.post('/api/v1/auth/login', json={'username':'admin','password':'test-password-only'})
             with database.transaction() as connection:
                 connection.exec_driver_sql("UPDATE users SET role='viewer' WHERE user_id=?", (user_id,))
-            assert (await client.get('/api/v1/devices')).status_code == 403
+            assert (await client.get('/api/v1/users')).status_code == 403
             with database.transaction() as connection:
                 connection.exec_driver_sql("UPDATE users SET role='admin' WHERE user_id=?", (user_id,))
-            def failed(_):
+            def failed(*args,**kwargs):
                 raise RuntimeError('secret-exception-value')
-            monkeypatch.setattr(SqliteInventoryStore, 'contexts', failed)
-            response = await client.get('/api/v1/devices')
+            from orbitflow.backend.authorization import Administration
+            monkeypatch.setattr(Administration, 'page', failed)
+            response = await client.get('/api/v1/users')
             assert response.status_code == 500
             assert response.json()['error']['request_id'] == response.headers['X-Request-ID']
             assert 'secret-exception-value' not in response.text
         for path in (tmp_path / 'logs').rglob('*.log'):
             assert 'secret-exception-value' not in path.read_text()
         assert '/api/v1/auth/login' in app.openapi()['paths']
-    asyncio.run(scenario())
+    from test_backend_events import run_scenario
+    run_scenario(scenario)
 
 
 def test_resolver_uses_sqlite_without_legacy_import(database):
@@ -260,7 +263,8 @@ def test_logging_failure_returns_sanitized_unavailable(database, monkeypatch):
             assert response.json()['error']['code'] == 'LOGGING_UNAVAILABLE'
             assert response.headers['X-Request-ID'] == response.json()['error']['request_id']
             assert 'secret-error-value' not in response.text
-    asyncio.run(scenario())
+    from test_backend_events import run_scenario
+    run_scenario(scenario)
 
 
 def test_projection_receipt_failure_rolls_back_facts(database):
@@ -383,7 +387,8 @@ def test_post_commit_log_failure_preserves_login_and_logout(database, monkeypatc
             assert 'login' in actions and 'logout' in actions
             assert 'access_log_unavailable' in actions and 'authentication_log_unavailable' in actions
             assert connection.exec_driver_sql('SELECT count(*) FROM sessions').scalar_one() == 0
-    asyncio.run(scenario())
+    from test_backend_events import run_scenario
+    run_scenario(scenario)
 
 
 def test_saved_resource_http_is_offline_and_preserves_scope_provenance(database, tmp_path, monkeypatch):
@@ -434,7 +439,8 @@ def test_saved_resource_http_is_offline_and_preserves_scope_provenance(database,
             assert result['scopes'][0]['complete_for_scope'] is True
             response = await client.get('/api/v1/devices/missing/interfaces')
             assert response.status_code == 404 and response.json()['error']['code'] == 'DEVICE_NOT_FOUND'
-    asyncio.run(scenario())
+    from test_backend_events import run_scenario
+    run_scenario(scenario)
 
 
 def test_serial_discovery_requires_current_ownership(database):
@@ -643,3 +649,12 @@ def test_job_outcome_migration_preserves_existing_queue(tmp_path):
         assert InventoryJobs(db, tmp_path / 'absent.xlsx').get('historical') == result
     finally:
         db.close()
+
+
+def test_openapi_authentication_contract_and_factory_limits(database):
+    schema=create_app(database).openapi()
+    assert schema['components']['securitySchemes']['SessionCookie']['name']=='__Host-orbitflow'
+    assert schema['paths']['/api/v1/auth/login']['post']['security']==[]
+    assert schema['paths']['/api/v1/targets/{management_ip}']['put']['security']==[{'SessionCookie':[],'CSRFToken':[]}]
+    with pytest.raises(ValueError):create_app(database,max_active_requests=0)
+    with pytest.raises(ValueError):create_app(database,body_read_timeout=float('nan'))

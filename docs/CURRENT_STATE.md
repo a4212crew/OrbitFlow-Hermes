@@ -1309,133 +1309,46 @@ Commands, fingerprint and memory evidence: [processing audit](operations/issue-1
 Owner Linux/live/private-capture validation remains pending.
 
 
-## Issue #170 — unreleased backend foundation (2026-11-14)
+<a id="issue-170--unreleased-backend-foundation-2026-11-14"></a>
+<a id="issue-170-iteration-7-review-response-uncommitted-revision"></a>
+<a id="issue-170-continuation-canonical-defaults-scopes-and-core-report-producers"></a>
+<a id="issue-170-continuation-core-http-jobs-partial-mac-resources-and-sse-bounds"></a>
+<a id="issue-170-continuation-validated-vlan-mac-and-backend-run-catalog"></a>
 
-Explicit Alembic-initialized application SQLite, an opt-in physical inventory
-adapter, transactional normalized interface/forwarding/VLAN scope projection,
-and initial FastAPI authentication/admin saved-read endpoints are implemented
-in this worktree. They do not yet replace JSON canonical inventory or connect to
-collection producers. Existing spool cleanup/retention behavior is unchanged.
-Local bootstrap, hashed sessions, CSRF, atomic audit and shared sanitized HTTP
-logging have deterministic tests. This is not a complete Delivery 1/2 release;
-see the [tracker](architecture/backend-development-tracker.md) for remaining scope
-and the [foundation guide](operations/api/backend-foundation.md) for exact routes
-and commands. Owner first-install, service/TLS, Windows, Teleport and live-device
-validation remain pending; no package installation was attempted in the sandbox.
+## Issue #170 — integrated backend API v1
 
-Historical initial Issue #170 checkpoint validation: 53 focused backend/inventory/logging tests passed.
-An earlier-checkpoint full run yielded 3,902 passed/25 failed, all reported
-failures in controller temporary-directory safety checks/cascades because
-`/tmp/.git` exists in this environment. That worker run did not pass; subsequent owner evidence is recorded below.
-The controller must use an authorized non-Git external temp root.
+The integrated backend API v1 is implemented in this Issue170 worktree; final
+frozen-source acceptance results are recorded in the linked report. It provides
+canonical verified SQLite inventory and scoped P1–P5 observation projection;
+MAC/compliance/backup history, durable jobs/SSE/idempotency/cancellation; audited
+accounts/groups/workbook authority; retained runs/replay/exports/selected cleanup;
+existing protected v2/predefined/manual and signed v1 workflows; producer-owned
+protected artifacts; resource admission/readiness, safe diagnostics and coordinated
+private backup/restore. Existing CLI/Excel/vendor contracts remain supported.
 
+The eight temporary-directory-blocked tests now execute in a verified dedicated
+non-Git temporary root without changing guards. All94 independently mocked
+orchestration unit tests pass; the operational controller and real Git/GitHub/
+Codex lifecycle were not launched. Final full/scale source fingerprints, exact
+counts, API/security and documentation evidence are in the acceptance report.
 
-Issue #170 / PR #171 iteration-1 revision adds Alembic `0002_identity_attempts`,
-unique-address serial discovery without ambiguous merges, explicit transactional
-current address ownership and sanitized inventory attempt history. Failed attempts
-affect only the current proven owner; historical devices remain intact. Existing
-observations are not backfilled into address ownership. Typed admin-only saved
-device detail, interface, forwarding and VLAN-object HTTP reads now preserve
-projection provenance, authoritative-empty state and failed-attempt metadata.
-Access logging checks availability before dispatch; post-commit completion-log
-failures preserve the actual HTTP outcome and use a degraded header/secondary
-audit. A simultaneous loss of both diagnostic sinks remains a limitation.
-Canonical integration, producers/jobs, workbook administration, extended resources,
-retention/cleanup and protected config HTTP APIs remain incomplete. This revision
-does not complete either Delivery or any full milestone. See tracker for tests.
+Owner first installation, native Windows/ACL, Linux service/TLS/proxy/certificates,
+Teleport/lab and a real coordinated DR drill remain external and unclaimed.
+Review readiness is distinct from owner release/merge approval. No commits, pushes,
+PR creation, dependency installations or live-device operations were performed.
 
-
-Issue #170 / PR #171 iteration-2 publication recovery: the supplied Atlas review
-confirms published head `50060ed5866df0711e889fd3392a0edbae6acec3` and owner
-`PYTHONPATH=src python -m pytest -q`: **3,942 passed / zero failures in 1028.19s**,
-plus passing `git diff --check`. The controller final gate was not rerun during
-that recovery. This is operator evidence for that head, not complete Delivery 1/2
-acceptance or a gate for later changes.
-
-The subsequent identity fix requires current address ownership, a sole historical
-candidate, matching vendor and newer capture for serial discovery. Serial-matched
-facts advance independently of address ownership without regressing newer stable
-facts or failure attempts. Seven new deterministic regression cases cover
-historical-only/reassigned/vendor/stale/equal and out-of-order paths. The affected
-backend/inventory/logging gate passes **66 tests in 13.58s**. The adapter remains
-opt-in; canonical collection/workbook/job integration and milestones A–F remain
-incomplete. No fresh-install, Windows, Teleport or live validation is inferred.
-
-Current identity-revision worker full gate: **3,924 passed / 25 failed in
-1010.80s**. All failed IDs belong to orchestration temporary-root safety checks
-and their cascades; the supplied `/tmp/orbitflow-issue-170-codex-0v2owvhu` is
-rejected as Git-contained. No orchestration guard or Git marker was changed.
-This is a failed worker gate. The controller still needs a permitted external
-non-Git temp root and a full passing gate for these later changes.
+Current [API client guide](operations/api/backend-v1.md),
+[OpenAPI](operations/api/openapi-foundation.json),
+[acceptance/PR report](architecture/issue-170-pr-readiness.md) and
+[durable tracker/history](architecture/backend-development-tracker.md).
+Historical increments are retained in the tracker and monthly devlog; this section
+is the consolidated current implementation baseline.
 
 
-Issue #170 / PR #171 iteration-3 publication: the supplied Atlas review reports
-a passing controller deterministic suite for `97740ac1c6d233b0fdad7ca4c9c179d3bd8f3af9`.
-Exact count/runtime were not supplied; the failed worker gate above remains
-historical evidence. The subsequently published iteration-4 return-contract fix makes SQLite
-reconciliation return committed facts. The resolver rejects superseded captures
-with `SupersededInventoryError` before subsequent capability/report use, preserving
-newer attempt metadata without recording a false collection failure. This does
-not make SQLite canonical or complete milestone A. All remaining A–F requirements
-and owner validations remain pending; see the tracker for current test evidence.
-
-
-Issue #170 / PR #171 iteration-4 published head is
-`8232ea7f201de829cc3eaee876ed777adb526071`. The supplied Atlas review reports its
-controller full deterministic gate passed; exact count/runtime/environment were
-not supplied. That supersession fix is published, not an uncommitted change.
-
-The subsequent workbook/job revision adds admin target address reads and audited
-serialized atomic workbook upsert, plus durable inventory-job acceptance/status.
-An internal single managed caller can claim a job and use the existing shared
-refresh runner/transport/resolver with SQLite persistence, retained r.db and no
-Excel export. Interrupted claims are marked without replay. Tests use synthetic
-transport only. The server alone does not execute jobs: managed worker/readiness,
-SSE, device-scoped users/groups, canonical CLI/reporting defaults, full workbook
-CRUD and milestones B–F remain incomplete. Workbook publication uses separate
-durable intent/file/completion steps with hash recovery; manual concurrent editors
-must be excluded. This is partial implementation, not milestone A or release
-acceptance. See the tracker and API guide for exact contracts and test evidence.
-
-Final unchanged-source affected-workflow validation for this workbook/job revision:
-**1,320 passed in 175.61s**, thirteen affected test files with `-m 'not scale'`,
-Linux host Python 3.14.4 supplied venv and `PYTHONPATH=src`. Focused gate:
-**105 passed in 21.22s**. These are offline synthetic results; the entire
-repository/controller gate for this revision remains pending.
-
-
-Issue #170 iteration-5 publication is `c560828166dc2062217185c37d5cae481ac55999`;
-Atlas reports a passing controller full gate (count/runtime not supplied).
-The subsequent partial revision adds Alembic 0005 durable per-device job outcomes,
-partial-success status, safe categories/counts and run provenance registered before
-collection. Outcome projections persist as devices finish. Typed target GET and
-job OpenAPI models are present. Workbook errors after publication return explicit
-409 PUBLICATION_UNKNOWN for reconciliation. Managed deployed worker/readiness,
-SSE/cancellation, canonical CLI defaults, CRUD/scopes and remaining A–F work are
-still incomplete. No service/live/Windows/fresh-install validation is inferred.
-
-
-Issue #170 iteration-6 published base is
-`e6f8e7a5a60264a5410d62eadaf875fa291f6e70`; the supplied Atlas review reports a
-passing controller full gate without exact count/runtime. The 108-focused and
-1,322-affected worker results above belong to that prior checkpoint; its source
-is published, not uncommitted. No controller pass is inferred for later changes.
-
-The subsequent same-Issue revision adds an explicit exclusive Linux read-only
-inventory worker command with local Teleport readiness, SIGTERM drain and startup
-interruption reconciliation without replay. Managed execution rechecks enabled
-admin authority and workbook membership. Queue admission is bounded. Job responses
-distinguish requested/completed/unfinished targets and incomplete collection from
-proven device failures. Alembic 0006 journals durable lifecycle/outcome events;
-admin-only bounded SSE replay supports Last-Event-ID reconnect without networking.
-A Linux unit example and exact API semantics are in the foundation guide. No unit
-was installed or live transport invoked. Canonical CLI inventory, scoped admin,
-central all-workflow retention/history/cleanup and B–F remain incomplete; this is
-not complete Milestone A or either Delivery. Final test evidence and exact next
-action are recorded in the tracker. Owner first-install, service/TLS, Windows,
-Teleport and device validation remain pending.
-
-Final revision deterministic host gates: **116 focused passed in 21.44s** and
-**1,331 affected-workflow passed in 152.14s** (`-m 'not scale'`, thirteen files).
-The full final-source repository/controller gate remains required. These results
-do not validate all program scope or owner-operated deployment/devices.
+Issue170 final independent-review baseline: all166 candidate files reviewed;
+4216 non-scale and9 scale tests passed against unchanged final source (4225 unique).
+All94 mocked orchestration and25 review-finding cases passed independently and are
+included in4216. Authentication writer/hash isolation, bounded admission, workbook
+revocation boundaries, safe exports/descriptor ownership and API offload/revocation
+fixes are verified. OpenAPI/docs/diff/fingerprints passed. Owner/live/install/DR
+acceptance remains pending; see the [final review](architecture/issue-170-independent-review.md).

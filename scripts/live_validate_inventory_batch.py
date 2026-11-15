@@ -125,7 +125,8 @@ def _run_batch_validation(
     export_validation_spool(run.path, results_path, cleanup=not materialize)
     if materialize:
         payload['results'] = [row['payload'] for row in run.records()]
-        run.remove()
+        if not run.manifest.get('retain',False):
+            run.remove()
 
     logger.info("Inventory batch completed")
     print(f"\nTotal: {len(targets)}", file=output)

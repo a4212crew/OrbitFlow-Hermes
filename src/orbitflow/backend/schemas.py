@@ -6,6 +6,7 @@ from typing import Generic, TypeVar, get_type_hints, Literal
 from pydantic import BaseModel, ConfigDict, create_model
 
 from orbitflow.models import InterfaceRecord, InterfaceVlanObservation
+from .observation_models import MacGroup,VlanMacGroup
 
 
 class Provenance(BaseModel):
@@ -25,6 +26,8 @@ def _saved_model(name, normalized):
 
 SavedInterface = _saved_model('SavedInterface', InterfaceRecord)
 SavedForwarding = _saved_model('SavedForwarding', InterfaceVlanObservation)
+SavedMac = _saved_model('SavedMac', MacGroup)
+SavedVlanMac = _saved_model('SavedVlanMac', VlanMacGroup)
 
 
 class SavedVlanObject(Provenance):
@@ -56,3 +59,22 @@ class SavedObservation(BaseModel, Generic[Record]):
     items: list[Record]
     scopes: list[SavedScope]
     attempts: list[SavedAttempt]
+
+
+class MacMetadata(Provenance):
+    scope: str | None
+    table_total: int
+    selection_total: int
+    scoped_totals: list[tuple[str,int]]
+    source: str
+
+
+class SavedMacObservation(SavedObservation[SavedMac]):
+    model_config=ConfigDict(extra='forbid')
+    metadata: list[MacMetadata]
+
+
+class SavedVlanMacObservation(SavedObservation[SavedVlanMac]):
+    model_config=ConfigDict(extra='forbid')
+    vlan: int
+    metadata: list[MacMetadata]

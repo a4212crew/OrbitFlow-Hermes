@@ -4,5 +4,6 @@ from .resolver import DeviceInventoryError, DeviceInventoryResolver, SupersededI
 from .store import JsonInventoryStore
 
 from .sqlite_store import SqliteInventoryStore
+from .factory import DEFAULT_INVENTORY_PATH, open_inventory_store
 
-__all__ = ["DeviceInventoryError", "DeviceInventoryResolver", "SupersededInventoryError", "JsonInventoryStore", "SqliteInventoryStore"]
+__all__ = ["DeviceInventoryError", "DeviceInventoryResolver", "SupersededInventoryError", "JsonInventoryStore", "SqliteInventoryStore", "DEFAULT_INVENTORY_PATH", "open_inventory_store"]

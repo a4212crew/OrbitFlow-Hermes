@@ -6,7 +6,7 @@
 Run from the repository root with Python 3.11+, installed `requirements.txt`, `PYTHONPATH=src` if required, and an authenticated `tsh` profile. The input workbook contains approved device targets; credential material must not be committed. Provide all four required Teleport routing options: `--proxy`, `--cluster`, `--bastion-host`, `--bastion-user` (strings). Linux Teleport key/certificate file paths may be required; supply `--teleport-key-path` and `--teleport-cert-path` (optional paths, default unset). No script here performs configuration apply.
 
 ## Inputs and defaults
-Required positional `excel_path` (Excel file) and the four Teleport routing strings. Optional `--teleport-key-path` and `--teleport-cert-path` (paths, unset); `--inventory-path` (`data/inventory/inventory.json`); `--reports-dir` (`outputs/reports/interface_vlan`); `--log-root` (`outputs/logs`); `--spool-root` (`outputs/runs/interface_vlan_report`); `--config` (`orbitflow.toml`).
+Required positional `excel_path` (Excel file) and the four Teleport routing strings. Optional `--teleport-key-path` and `--teleport-cert-path` (paths, unset); `--inventory-path` (`data/application/orbitflow.db`); `--reports-dir` (`outputs/reports/interface_vlan`); `--log-root` (`outputs/logs`); `--spool-root` (`outputs/runs/interface_vlan_report`); `--config` (`orbitflow.toml`).
 
 ## Examples
 Linux:
@@ -71,8 +71,9 @@ python -c "from orbitflow.reporting import export_report_spool; print(export_rep
 
 Public API: `export_report_spool(spool_path, path, *, cleanup=True,
 allow_partial=False) -> pathlib.Path`. Paths accept strings or Path objects.
-Default `cleanup=True` removes the spool after successful output; use
-`cleanup=False` while validating recovery. Default `allow_partial=False`
+New sources retain their `r.db` after successful output, including recovery.
+`cleanup=True` preserves automatic cleanup only for older unretained manifests;
+`cleanup=False` also retains those older sources while validating recovery. Default `allow_partial=False`
 requires completed collection. `allow_partial=True` explicitly permits an
 incomplete collection and retains its spool. Regeneration streams one outcome
 at a time and preserves failed-outcome rows in `Run_Errors`.
@@ -392,3 +393,17 @@ See the [audit and owner validation steps](../operations/issue-162-processing-au
 ## Shared run processing (Issue #162)
 
 New applicable run results use direct run-specific SQLite persistence and sanitized stage timing. Existing inputs, arguments, menus and public outputs remain unchanged; explicit historical recovery never recollects. See the [processing/recovery guide](run-processing.md) for storage, retention, timing fields, Linux/Windows checks and limitations.
+
+
+Issue #170 inventory compatibility: new workflow defaults/new console profiles
+select `data/application/orbitflow.db`. Explicit JSON paths and existing profiles
+retain their existing storage behavior. No historical observations are imported;
+only a freshly verified unique vendor/serial can preserve an old device ID.
+See the [shared inventory contract](../operations/api/backend-foundation.md#canonical-inventory-and-historical-compatibility).
+
+SQLite-backed reports with verified capability envelopes now publish saved core
+state after durable collection, before Excel, and retain their source r.db even
+when export succeeds. Failed capabilities preserve prior facts independently;
+explicit successful empty results clear their full covered scope. Projection
+failure retains the run for offline replay without repeating device work. See
+[producer/replay semantics](../operations/api/backend-foundation.md#core-report-producer-and-offline-replay-partial-milestone-b).

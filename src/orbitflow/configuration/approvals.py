@@ -52,8 +52,10 @@ class ApprovalStore:
             db.execute("CREATE TABLE IF NOT EXISTS decisions (sequence INTEGER PRIMARY KEY, body TEXT NOT NULL, signature TEXT NOT NULL)")
 
     @contextmanager
-    def _connect(self):
-        db = sqlite3.connect(self.root / "approvals.sqlite3", timeout=10)
+    def _connect(self, *, readonly=False):
+        path=self.root/'approvals.sqlite3'
+        db = (sqlite3.connect(path.absolute().as_uri()+'?mode=ro',uri=True,timeout=10)
+              if readonly else sqlite3.connect(path,timeout=10))
         try:
             with db:
                 yield db
@@ -82,9 +84,10 @@ class ApprovalStore:
             previous = signature
         return records, previous
 
-    def decide(self, plan, status, actor, *, now=None, expires_at=None):
+    def decide(self, plan, status, actor, *, now=None, expires_at=None, operation_id=None):
         plan = ChangePlan(plan.content)
         label(actor)
+        if operation_id is not None:label(operation_id)
         require(status in ("approved", "rejected", "expired"), "invalid approval decision")
         now = now or datetime.now(timezone.utc)
         issued = timestamp(now)
@@ -98,13 +101,39 @@ class ApprovalStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             records, previous = self._records(db)
+            if operation_id is not None:
+                matches=[r for r in records if r.get('operation_id')==operation_id]
+                if matches:
+                    record=matches[-1]
+                    require((record['digest'],record['status'],record['actor'],record['expires_at'])==(plan.digest,status,actor,expiry),'approval operation conflict')
+                    return dict(record)
             require(not records or issued >= records[-1]["issued_at"], "approval clock moved backwards")
             record = dict(schema_version=1, digest=plan.digest, status=status, actor=actor,
                           issued_at=issued, expires_at=expiry, previous=previous)
+            if operation_id is not None:record['operation_id']=operation_id
             body = canonical(record)
             signature = hmac.new(self._key(), body.encode(), hashlib.sha256).hexdigest()
             db.execute("INSERT INTO decisions VALUES (?, ?, ?)", (len(records) + 1, body, signature))
         return record
+
+    def validate(self):
+        """Authenticate existing complete history without creating or mutating it."""
+        require((self.root/'approvals.sqlite3').is_file(),'approval authority unavailable')
+        try:
+            with self._connect(readonly=True) as db:records,_=self._records(db)
+        except (sqlite3.Error,KeyError,TypeError):
+            raise PlanError('approval authority corrupt') from None
+        return len(records)
+
+    def history(self, plan):
+        """Read and authenticate existing history without creating authority state."""
+        plan=ChangePlan(plan.content)
+        require((self.root/'approvals.sqlite3').is_file(),'approval authority unavailable')
+        try:
+            with self._connect(readonly=True) as db:records,_=self._records(db)
+        except (sqlite3.Error,KeyError,TypeError):
+            raise PlanError('approval authority corrupt') from None
+        return [dict(record) for record in records if record['digest']==plan.digest]
 
     def verify(self, plan, *, now=None):
         """Fail closed; time expiry is effective even without an explicit expire event."""
@@ -112,7 +141,7 @@ class ApprovalStore:
         current = timestamp(now or datetime.now(timezone.utc))
         require((self.root / "approvals.sqlite3").is_file(), "plan is unapproved")
         try:
-            with self._connect() as db:
+            with self._connect(readonly=True) as db:
                 records, _ = self._records(db)
         except (sqlite3.Error, KeyError, TypeError):
             raise PlanError("approval authority corrupt") from None

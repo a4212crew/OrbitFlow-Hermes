@@ -33,7 +33,7 @@ def test_interface_vlan_excel_runs_collect_again(tmp_path, monkeypatch, failed):
     original = source.read_bytes()
     export = reporting.export_report_spool
     paths = []
-    def retain(spool, path):
+    def retain(spool, path, *, cleanup=True):
         paths.append(spool)
         return export(spool, path, cleanup=False)
     monkeypatch.setattr(reporting, 'export_report_spool', retain)

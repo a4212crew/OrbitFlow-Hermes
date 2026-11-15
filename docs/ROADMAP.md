@@ -107,9 +107,28 @@ rejected before connection. Fresh EdgeSwitch lab validation remains pending; see
 the [manual correction checks](user_manual/manual-configuration.md#fresh-edgeswitch-correction-validation-owner-only).
 
 
-Issue #170 iteration-6 revision adds an exclusive Linux read-only worker, local
-Teleport readiness gate, bounded queue, durable bounded SSE replay and explicit
-unfinished collection counts. Canonical inventory/default compatibility, scoped
-administration, central run registry and all outstanding B–F functionality remain
-on the same Issue/PR; no delivery or merge readiness is established. See the
-[tracker](architecture/backend-development-tracker.md) for attributed evidence.
+## Issue #170 backend delivery — current worktree
+
+The integrated backend API v1 is implemented in this Issue170 worktree; final
+frozen-source acceptance results are recorded in the linked report. It provides
+canonical verified SQLite inventory and scoped P1–P5 observation projection;
+MAC/compliance/backup history, durable jobs/SSE/idempotency/cancellation; audited
+accounts/groups/workbook authority; retained runs/replay/exports/selected cleanup;
+existing protected v2/predefined/manual and signed v1 workflows; producer-owned
+protected artifacts; resource admission/readiness, safe diagnostics and coordinated
+private backup/restore. Existing CLI/Excel/vendor contracts remain supported.
+
+The eight temporary-directory-blocked tests now execute in a verified dedicated
+non-Git temporary root without changing guards. All94 independently mocked
+orchestration unit tests pass; the operational controller and real Git/GitHub/
+Codex lifecycle were not launched. Final full/scale source fingerprints, exact
+counts, API/security and documentation evidence are in the acceptance report.
+
+Owner first installation, native Windows/ACL, Linux service/TLS/proxy/certificates,
+Teleport/lab and a real coordinated DR drill remain external and unclaimed.
+Review readiness is distinct from owner release/merge approval. No commits, pushes,
+PR creation, dependency installations or live-device operations were performed.
+
+The [acceptance report](architecture/issue-170-pr-readiness.md) distinguishes
+implemented and deterministically validated scope from owner-controlled release
+checks. Other proposed enhancements above are not silently included in this Issue.
