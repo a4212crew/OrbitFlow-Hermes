@@ -1212,24 +1212,24 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True, workbo
                         409:{'model':ErrorEnvelope,'description':'Export publication incomplete'}})
     async def download_export(export_id: str,request: Request):
         file=await export_action(request,'download',export_id)
-        from starlette.responses import StreamingResponse
+        actor_id=request.state.actor_id
+        def permission():
+            from .run_exports import ExportService
+            current=accounts.resolve(request.cookies.get('__Host-orbitflow' if secure_cookies else 'orbitflow',''))
+            if current is None or current[0]!=actor_id:
+                raise PermissionError('Download authorization expired')
+            ExportService(run_registry).get(actor_id,export_id)
         def chunks():
             try:
                 while True:
                     block=file.read(1024*1024)
                     if not block:break
-                    # Permissions remain live during streaming. A revoked grant
-                    # interrupts the stream without yielding another block.
-                    from .run_exports import ExportService
-                    current=accounts.resolve(request.cookies.get('__Host-orbitflow' if secure_cookies else 'orbitflow',''))
-                    if current is None or current[0]!=request.state.actor_id:
-                        raise PermissionError('Download authorization expired')
-                    ExportService(run_registry).get(request.state.actor_id,export_id)
+                    permission()
                     yield block
             finally:file.close()
         from .file_response import FileStreamResponse
         import os
-        return FileStreamResponse(file,os.fstat(file.fileno()).st_size,content=chunks(),
+        return FileStreamResponse(file,os.fstat(file.fileno()).st_size,content=chunks(),authorize=permission,
             filename='report.xlsx',media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             on_error=lambda exc:handled_diagnostic(request,exc,'EXPORT_STREAM_UNAVAILABLE'))
 
@@ -1322,12 +1322,20 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True, workbo
     async def list_artifacts(run_id: str,request: Request,limit: int=Query(default=100,ge=1,le=100),offset: int=Query(default=0,ge=0,le=2147483647)):
         return await protected_artifact_action(request,'list',run_id,limit,offset)
 
+    def protected_stream_authorization(request, actor_id):
+        """Runs in the shared stream thread immediately before every protected yield."""
+        current = authorize(request, admin=True)
+        if current[0] != actor_id:
+            raise PermissionError('Protected download authorization changed')
+
     @app.get('/api/v1/protected-artifacts/{artifact_id}/download',response_class=Response,
-              responses={200:{'content':{'application/octet-stream':{}},'description':'Audited producer-owned protected artifact'}})
+              responses={200:{'content':{'application/octet-stream':{}},'description':'Audited producer-owned private snapshot, maximum128MiB; session/admin rechecked before every chunk'}})
     async def download_protected_artifact(artifact_id: str,request: Request):
         file,size=await protected_artifact_action(request,'download',artifact_id)
+        actor_id=request.state.actor_id
         from .file_response import FileStreamResponse
-        return FileStreamResponse(file,size,on_error=lambda exc:handled_diagnostic(request,exc,'ARTIFACT_STREAM_UNAVAILABLE'))
+        return FileStreamResponse(file,size,authorize=lambda:protected_stream_authorization(request,actor_id),
+            on_error=lambda exc:handled_diagnostic(request,exc,'ARTIFACT_STREAM_UNAVAILABLE'))
 
     @app.get('/api/v1/runs/{run_id}',response_model=RunInfo)
     async def run_detail(run_id: str,request: Request):
@@ -1773,7 +1781,7 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True, workbo
         return BackupMetadata(database).attempts(device_id,limit,offset)
 
     @app.get('/api/v1/configuration-backups/{backup_id}/artifact',response_class=Response,
-              responses={200:{'content':{'application/octet-stream':{}},'description':'Protected configuration capture; admin only'}})
+              responses={200:{'content':{'application/octet-stream':{}},'description':'Private validated configuration snapshot, maximum128MiB; live session/admin checks before every chunk'}})
     async def download_backup(backup_id: str,request: Request):
         actor=authorize(request,admin=True)
         from .backup_metadata import BackupMetadata
@@ -1782,7 +1790,9 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True, workbo
         except PermissionError:raise APIError(403,'PERMISSION_DENIED','Administrator permission is required.')
         except (RunUnavailable,OSError):raise APIError(404,'BACKUP_UNAVAILABLE','Protected capture is unavailable or changed.')
         from .file_response import FileStreamResponse
-        return FileStreamResponse(file,size,filename='configuration-backup.txt',on_error=lambda exc:handled_diagnostic(request,exc,'BACKUP_STREAM_UNAVAILABLE'))
+        return FileStreamResponse(file,size,filename='configuration-backup.txt',
+            authorize=lambda:protected_stream_authorization(request,actor[0]),
+            on_error=lambda exc:handled_diagnostic(request,exc,'BACKUP_STREAM_UNAVAILABLE'))
 
     @app.get('/api/v1/devices/{device_id}/compliance',response_model=SavedCompliance)
     async def saved_compliance(device_id: str,request: Request,policy_id: str=Query(min_length=1,max_length=128),policy_digest: str=Query(pattern=r'^[0-9a-f]{64}$')):
@@ -1838,5 +1848,7 @@ def create_app(database, *, log_root='outputs/logs', secure_cookies=True, workbo
                 elif method in {'post','put','delete','patch'}:operation['security']=[{'SessionCookie':[],'CSRFToken':[]}]
         return schema
     app.openapi=authenticated_openapi
+    from .file_response import LiveDownloadAuthorization
+    app.add_middleware(LiveDownloadAuthorization)
 
     return app

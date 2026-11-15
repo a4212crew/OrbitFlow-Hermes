@@ -1,12 +1,18 @@
 # Issue #170 PR readiness and acceptance report
 
-Status: **IMPLEMENTATION COMPLETE — PR REVIEW READY**.
-All mandatory implementation and executable acceptance criteria passed against
-frozen source/tests after the completed semantic review of all166 candidate files.
-The [review checklist](issue-170-reviewed-files.md) and
-[independent review](issue-170-independent-review.md) record coverage and corrections.
-No confirmed blocking finding remains. Owner installation/deployment/live acceptance
-remains external; no commit, push, merge or PR creation was performed.
+Status: **IMPLEMENTATION COMPLETE — PR REVIEW READY (Atlas revision, 2026-11-16)**.
+All Atlas findings and approved A–F implementation/executable requirements are
+resolved in this local uncommitted revision. Final unchanged-source acceptance:
+**4270 non-scale +9 scale =4279 unique passing tests**. Separate94 mocked
+orchestration and79 finding regressions also passed and are included in4270.
+
+Review coverage is183 cumulative local candidate files: published head8bcbadc
+contained181 (166 latest-revision +15 earlier files), with2 new Atlas modules.
+All15 earlier files are explicitly reviewed;155 non-Markdown files stayed frozen
+through final gates. Current owner-only validation commands and limitations are
+below. No new commit/push/PR/Issue action occurred; this does not certify production
+readiness or owner deployment/live acceptance. Historical4225-test evidence is
+labelled below; final Atlas gates649–652 supersede it.
 
 ## Implementation summary
 
@@ -63,7 +69,7 @@ are listed separately and are never inferred from synthetic tests.
 | Requirements, installer/bootstrap/startup/API guide and complete generated API v1 contract (8/F) | Existing declared tested runtime/dev constraints, foundation/consumer/admin/operator guides and actual OpenAPI | import verification, snapshot equality, Markdown links/anchors, CLI/deployment checks; clean install external |
 | Existing network CLI/Excel/public Python/vendor behavior and 1500-target scale (all) | Optional additive hooks/defaults; no alternate engine/vendor reinterpretation; shared bounded execution/spooling | Full frozen regression and all scale cases below; native Windows/live checks external |
 
-## Final frozen validation evidence
+## Historical frozen validation at published head8bcbadc
 
 Final fingerprint manifest: `outputs/validation/issue170-final-source-632.json`.
 All142 source/test/schema/deployment/dependency/test-configuration SHA256 entries
@@ -152,3 +158,173 @@ synthetic fixture credentials/examples remain test data, not production credenti
 No binary/runtime data is proposed. Markdown/link checks and git diff --check passed
 after documentation consolidation. There is no mandatory implementation gap carried
 forward; the listed owner gates are release/merge decisions, not claimed test passes.
+
+
+## Atlas final revision — A–F acceptance and owner handover
+
+This revision resolves Atlas comment6894139996 on the same Issue170/PR171/worktree.
+All new results are Codex-executed host evidence in the supplied environment;
+independently run selections do not mean independent GitHub CI certification.
+No GitHub checks or owner live results are claimed. This local revision remains
+uncommitted/unpushed pending separate authorization.
+The published head8bcbadc had166 latest-revision files and181 cumulative PR files;
+the15 earlier files have now been explicitly checked. The current revision adds
+protected_files.py and test_backend_atlas_downloads.py, yielding183 cumulative
+reviewed files. No orchestration source changed or operational controller ran.
+
+| Milestone | Implemented acceptance and current evidence | External owner gate |
+|---|---|---|
+| A | Canonical empty SQLite, verified identity/replacement/history, workbook authority, live account/groups/scopes, session/password lifecycle and transaction-bound audit. Foundation migrations0001–0006/resolver/logging/dependency files included in cumulative review; authorization, canonical inventory, workbook, foundation/password and review-fix suites. | Clean install/native Windows/ACL |
+| B | Independent normalized interface/VLAN/forwarding success/completeness and exact scopes, bridge_domain_id, authoritative empty and monotonic P1–P5; producer/core-job/projection/reporting/vendor and1500-target regressions. | Controlled vendor lab qualification |
+| C | Duplicate-safe full/exact/VLAN MAC, policy/version/evidence compliance, verified backup attempt/failure provenance; protected downloads now validate bounded immutable bytes and current session/admin before each final send. MAC/compliance/backup/Atlas ASGI security suites. | Vendor/real capture qualification |
+| D | Permanent new r.db retention and historical compatibility, catalog/filter/size/history/adoption/replay, authorized explicit exports, protected ownership and audited selected cleanup. Snapshot/hash I/O outside writer locks; metadata/audit commit rechecks; run/cleanup/export/reconciliation/Atlas contention suites. | Owner disk/archive operations |
+| E | Existing drafts/observations/plans/review/signed legacy/manual/predefined services reused, explicit creator/password/digest/backup/verify/save gates, no replay of Unknown writes. All configuration/manual/legacy/recovery/vendor suites; no new execution engine. | Explicit controlled lab apply acceptance |
+| F | Durable jobs/cancel/restart, one bounded scheduler/shared device execution, bounded HTTP/SSE/queue, causal sanitized diagnostics, manual Teleport readiness, service/TLS examples, coordinated private restore and current OpenAPI/consumer docs. Final4270-case regression, all9 scale cases, independently mocked94 orchestration and79 existing/new finding regressions passed against freeze648. | Actual systemd/TLS/proxy/Teleport/DR |
+
+Atlas1: shared live session/same-account/admin checks protect both sensitive download
+paths before the first and subsequent chunks, including the final ASGI send beyond
+middleware buffering. Actual ASGI tests revoke logout/expiry/password/role/disabled
+state at headers or a deliberately slow first send; no later protected chunk is
+transmitted and descriptors close. Audit and no-store/safe diagnostics are retained.
+
+Atlas2: bounded regular/owner/single-link/path/descriptor validation,128MiB capture/
+artifact and256MiB export ceilings; exact initial byte budget plus one growth probe;
+inode/device/type/link/owner/size/mtime/ctime/path rechecks; private validated snapshots
+prevent later source changes altering actual delivery. No copying/hashing occurs in
+backup publication/download, artifact reconciliation/download or export download/
+recovery writer reservations. Final short transactions recheck authority/metadata
+and audit atomically.10000-entry/256MiB reconciliation preserves prior metadata on
+failure. Portable binary reads/no POSIX-only assumption in CLI snapshot code; native
+Windows ACL qualification remains pending. Tests cover growth/replacement/modification/
+truncation, limits/links/FIFO/owner, contention, immutable delivery, audit failures,
+revocation and source/private/raw-descriptor cleanup.
+
+Atlas3: docs index/current navigation distinguish implemented unmerged PR functionality
+from main and automated evidence from owner validation; cumulative review now includes
+the15 earlier files. Operator/API guides/OpenAPI and November devlog are updated.
+No documentation-enforcement script/CI was introduced.337 affected tests passed
+in88.94s at640; previous4225-test acceptance is historical until new final gates finish.
+
+### Exact owner-only validation commands — not executed by Codex
+
+Run only on a separately approved non-production host/lab. Replace example host/path
+values with owner-approved values; keep credentials/OTP/signing keys out of command
+arguments and Git. Read the administration guide and adapt the shipped systemd/nginx
+examples before enabling any service. These are pending acceptance steps.
+
+New Linux host (owner first-install, not this supplied Codex environment):
+
+```bash
+cd /opt/orbitflow
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+export PYTHONPATH="$PWD/src"
+python -m orbitflow.backend initialize
+python -m orbitflow.backend bootstrap --username admin
+python -m orbitflow.backend openapi --output outputs/validation/owner-openapi.json
+python -m pytest -q tests/test_backend_foundation.py tests/test_backend_atlas_downloads.py
+```
+
+Native Windows client/CLI qualification (PowerShell; managed server stays Linux):
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+$env:PYTHONPATH = "$PWD\src"
+python -m orbitflow.backend initialize
+python -m orbitflow.backend bootstrap --username admin
+python -m orbitflow.backend openapi --output outputs/validation/owner-openapi.json
+icacls data
+icacls outputs
+```
+
+Qualify private data/capture/bundle ACLs against the owner's account policy; do not
+infer ACL protection from a POSIX-mode mock. Use existing workflow guides for a
+controlled known-device report/backup and explicit approved lab execution. No generic
+command here authorizes production collection or configuration apply.
+
+Linux service/proxy/Teleport checks after adapting/installing examples and performing
+manual login/OTP under the actual service account:
+
+```bash
+systemd-analyze verify /etc/systemd/system/orbitflow-api.service /etc/systemd/system/orbitflow-worker.service
+sudo nginx -t
+sudo -u orbitflow /usr/local/bin/tsh --proxy=teleport.example.net:443 status
+sudo systemctl daemon-reload
+sudo systemctl start orbitflow-api.service orbitflow-worker.service
+sudo systemctl status orbitflow-api.service orbitflow-worker.service
+curl --config /etc/orbitflow/owner-curl.conf https://orbitflow.example.net/api/v1/system/health
+curl --config /etc/orbitflow/owner-curl.conf --request POST https://orbitflow.example.net/api/v1/system/teleport/readiness
+```
+
+The owner-managed private curl config supplies the authenticated cookie and CSRF
+header; never commit it or log its contents. Health/readiness does not establish
+vendor reachability. Perform separate approved lab collection and verify target
+scope, backup/verification/save/no-replay behavior through the current API guide.
+
+Coordinated DR drill with API/worker and all CLI writers stopped; destination paths
+must not exist and must be outside the source installation:
+
+```bash
+cd /opt/orbitflow
+sudo systemctl stop orbitflow-api.service orbitflow-worker.service
+PYTHONPATH=src .venv/bin/python -m orbitflow.backend --database data/application/orbitflow.db backup-installation --installation-root /opt/orbitflow --destination /srv/orbitflow-owner-dr/bundle-170
+PYTHONPATH=src .venv/bin/python -m orbitflow.backend restore-installation --bundle /srv/orbitflow-owner-dr/bundle-170 --destination /srv/orbitflow-owner-dr/restored-170
+.venv/bin/python -c "import sqlite3; c=sqlite3.connect('file:/srv/orbitflow-owner-dr/restored-170/data/application/orbitflow.db?mode=ro',uri=True); assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]; assert not c.execute('PRAGMA foreign_key_check').fetchall(); assert c.execute('SELECT count(*) FROM sessions').fetchone()[0]==0; print('integrity, references and session revocation verified'); c.close()"
+```
+
+Do not start restored workers or replay writes automatically. Inspect restored paths,
+retained evidence, signed authority, interrupted reads and Unknown writes before an
+explicit owner-controlled cutover. Bundle/software/TLS/Teleport/external custom assets
+need coordinated operator handling. Actual drill success is not claimed here.
+
+
+## Final Atlas acceptance evidence — 2026-11-16
+
+All three Atlas findings are resolved. The shared outer ASGI send guard covers
+backup captures, producer artifacts and report exports; direct role/disablement
+changes with surviving session rows are also tested.54 new Atlas regression cases
+plus25 previous review-fix cases pass independently and within the full suite.
+No mandatory implementation or executable acceptance gap remains.
+
+| Final gate | Actual result / exit | Local ignored evidence |
+|---|---|---|
+| Complete non-scale, including security/authorization/persistence/cancel/recovery/configuration safety/OpenAPI/deployment and all mocked units | **4270 passed,9 deselected,4 existing JUnit warnings in775.78s (12m55s), exit0** | outputs/validation/issue170-atlas-regression-649.xml |
+| Every scale case, 88/500/1500 targets | **9 passed,90 deselected,6 existing JUnit warnings in794.04s (13m14s), exit0** | outputs/validation/issue170-atlas-scale-650.xml |
+| All independently mocked orchestration units | **94 passed in0.29s, exit0** | outputs/validation/issue170-atlas-mocked-651.xml |
+| All previous/new review finding regressions | **79 passed in25.20s, exit0** | outputs/validation/issue170-atlas-findings-652.xml |
+
+4279 unique =4270+9;94/79 overlap the full regression and are not added again.
+XML independently confirms zero failures/errors/skips in every final gate. Existing
+record_property/xunit2 format warnings are not failures. Initial interrupted643
+(350 cases before KeyboardInterrupt, exit2) and644 (exit130) were invalidated by
+the buffered-export correction, and are not acceptance passes. Old evidence was
+preserved; every final evidence path is new.
+
+All155 hashes in outputs/validation/issue170-atlas-freeze-648.json remain unchanged.
+The cumulative183-file reviewed checklist includes its explicitly unhashed self-
+review; all182 other entries are refreshed. OpenAPI exact equality, documentation
+references/anchors, scoped/text-only proposed paths and Git diff checks passed.
+Cumulative credential scan classified one unchanged, intentionally invalid PEM
+marker fixture in tests/test_aggregation.py:118 (sanitization regression), not a
+real key; no unexpected credential material or private/runtime artifact was found.
+
+These are local Codex-executed host results in the supplied environment, not
+independently verified GitHub CI or owner host/lab outcomes. Clean installation,
+native Windows/ACL, actual systemd/TLS/proxy, Teleport connectivity/authorization,
+controlled vendor lab and actual coordinated DR remain pending. Exact commands
+above require owner-controlled non-production environments and protected inputs.
+
+Limitations retained: manual confirmation is synchronous with the managed worker
+paused; uncertain writes never replay; predefined partial-save policy is unchanged;
+private delivery uses bounded temporary disk space and fails closed on storage
+failure; partial downloads are invalid; Windows ACL/runtime qualification and OS-
+administrator authority-store rollback protection are not inferred from tests.
+No independent device pool, new execution engine, controller code change or runtime
+LLM behavior was introduced. No install/live/production operation or publication.
+
+Next: owner reviews this consolidated local revision and separately authorizes
+commit/push on the existing branch/PR171. Do not create another PR or run the
+unreliable controller. No merge or Issue170 closure is authorized.

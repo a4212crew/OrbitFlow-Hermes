@@ -1,6 +1,6 @@
 # OrbitFlow-Evo integrated backend development tracker
 
-**Updated:** 2026-11-15. **Status: IMPLEMENTATION COMPLETE — PR REVIEW READY; external owner release/merge gates pending.**
+**Updated:** 2026-11-16. **Status: IMPLEMENTATION COMPLETE — PR REVIEW READY (local Atlas revision; publication/owner gates pending).**
 The entire owner-approved [architecture](backend-api-architecture.md) and
 [plan](backend-implementation-plan.md) were checked against the completed source,
 [acceptance matrix/report](issue-170-pr-readiness.md) and frozen executable gates.
@@ -1977,3 +1977,123 @@ were used. The same existing Issue/worktree and prior work remain intact.
 **Next exact action:** owner/Atlas reviews the ready report and recommended PR
 metadata, followed only by separately authorized controller/GitHub lifecycle work.
 There is no remaining implementation-resume task or automatic supervisor claim.
+
+
+## Atlas final revision checkpoint — 2026-11-16
+
+All three Atlas corrections are implemented and reviewed on the existing worktree.
+Shared bounded immutable delivery snapshots and live guard through the final ASGI
+send cover backups, producer artifacts and report exports. Hash/copy work is outside
+writer reservations; current metadata/authority and mandatory audit recheck atomically.
+Current A–F acceptance matrix and exact pending owner commands are in PR readiness.
+Published review scope was166 latest-revision versus181 cumulative files; the15
+prior files are explicitly reviewed. Current cumulative scope183 adds2 new modules.
+
+Affected337-case gate passed in88.94s (640);91 current security/contract/deployment
+cases passed in23.55s (641). Initial freeze642/full643/scale644 were invalidated and
+stopped when final-send protection was extended to report exports too. Full643
+reported350 passing cases before KeyboardInterrupt and exited2; scale644 exited130;
+neither is a final pass. Independent mocked645 passed94 in0.28s and findings646
+passed78 in24.63s at that earlier snapshot; repeat them for the corrected freeze.
+No old evidence was overwritten. No controller code/operation or live activity.
+
+Next: complete focused647 after the buffered export revocation case, verify all
+source/docs/cumulative review entries, freeze648, then run full non-scale649,
+all9 scale650, mocked651 and findings652 against unchanged source. All evidence
+paths are new under outputs/validation/ with issue170-atlas- prefixes. Use the
+existing owner interpreter/PYTHONPATH and verified private non-Git TMPDIR for
+mocked orchestration. Finish XML exit/count/duration checks, source fingerprints,
+OpenAPI/docs anchors, scope/credential/diff checks and final reports. No commit,
+push, merge, PR/Issue lifecycle, installs, controller or live-device operations.
+
+
+## Corrected Atlas acceptance running — 2026-11-16
+
+All implementation/review/documentation corrections are complete. All A–F criteria
+were rechecked without reducing scope;183 cumulative files reviewed (181 at published
+8bcbadc =166 latest +15 earlier, plus2 new Atlas modules). Focused647 passed125
+in29.95s after the final buffered-export guard fix. No source edits after freeze648.
+
+Current immutable155-file source/test/schema/deployment/configuration manifest:
+outputs/validation/issue170-atlas-freeze-648.json. New final gates:
+
+- Full non-scale649: active exec session85030, XML issue170-atlas-regression-649.xml.
+- All9 scale650: active exec session58708, XML issue170-atlas-scale-650.xml.
+- Independent mocked651: **94 passed in0.29s**, exited0; XML issue170-atlas-mocked-651.xml.
+- Existing/new findings652: active exec session35175, XML issue170-atlas-findings-652.xml.
+
+Paths are beneath ignored outputs/validation/. Supplied owner interpreter and
+PYTHONPATH=src were used; full/mocked runs select verified private non-Git TMPDIR
+/var/tmp/issue170-safe-units-602b. No containment checks were bypassed. No controller
+source modified or operational controller invoked. Earlier643/644 interrupted
+runs are not final acceptance; evidence remains intact.
+
+If interrupted, first inspect current sessions/XML for actual completion (do not
+infer pass from a partial XML or progress dots), verify155 frozen fingerprints,
+then record exact exit/count/durations. Verify schema equality/docs links/anchors,
+183-file cumulative checklist, credential/unexpected-file/path/diff integrity, and
+update readiness/independent review/current state/November devlog. Only after all
+final gates pass restore IMPLEMENTATION COMPLETE — PR REVIEW READY. No commits,
+pushes/merges/PR/Issue lifecycle, installs or live/production operations authorized.
+Owner clean-install/native Windows/ACL/systemd/TLS/proxy/Teleport/lab/DR remain
+pending; exact owner commands are in the readiness report. No auto-resume promise.
+
+
+## Final Atlas consolidated acceptance closure — 2026-11-16
+
+**IMPLEMENTATION COMPLETE — PR REVIEW READY.** This closure supersedes all earlier
+in-progress/continuation states. All three Atlas findings and every approved A–F /
+phase1–8 implementation/executable criterion are satisfied. Current readiness report
+contains complete matrix, per-finding resolution, actual tests, exact owner commands
+and retained limitations. No scope was dropped or split into another Issue/PR.
+
+Cumulative review is183 local candidate files, not merely the166 in the previous
+latest revision. Published head8bcbadc contains181 cumulative files (15 earlier
+foundation/dependency/migration/resolver/logging/index/test files explicitly reviewed).
+Two new Atlas modules bring local scope to183. All155 non-Markdown hashes from
+freeze648 remain unchanged; only final documentation/evidence updates followed.
+
+Final commands (owner-provided interpreter, worktree PYTHONPATH; no installs):
+
+```bash
+TMPDIR=/var/tmp/issue170-safe-units-602b PYTHONPATH=src /home/maxlee/Projects/OrbitFlow-Evo/.venv/bin/python -m pytest -q tests -m 'not scale' --basetemp=outputs/validation/issue170-atlas-regression-649 --junitxml=outputs/validation/issue170-atlas-regression-649.xml --maxfail=5 --tb=short
+PYTHONPATH=src /home/maxlee/Projects/OrbitFlow-Evo/.venv/bin/python -m pytest -q tests/test_configuration_indexed_pipeline.py tests/test_direct_sqlite.py tests/test_result_index.py -m scale --basetemp=outputs/validation/issue170-atlas-scale-650 --junitxml=outputs/validation/issue170-atlas-scale-650.xml --maxfail=2 --tb=short
+TMPDIR=/var/tmp/issue170-safe-units-602b PYTHONPATH=src /home/maxlee/Projects/OrbitFlow-Evo/.venv/bin/python -m pytest -q tests/test_orchestration_v2_preflight.py tests/test_orchestration_v2_lifecycle.py tests/test_orchestration_v2_codex_runner.py tests/test_orchestration_v2_git.py tests/test_orchestration_v2_controller.py --basetemp=outputs/validation/issue170-atlas-mocked-651 --junitxml=outputs/validation/issue170-atlas-mocked-651.xml --tb=short
+PYTHONPATH=src /home/maxlee/Projects/OrbitFlow-Evo/.venv/bin/python -m pytest -q tests/test_backend_review_fixes.py tests/test_backend_atlas_downloads.py --junitxml=outputs/validation/issue170-atlas-findings-652.xml --maxfail=3 --tb=short
+```
+
+Results:4270 passed/9 deselected/4 existing JUnit warnings in775.78s; all9 scale
+passed/90 deselected/6 existing JUnit warnings in794.04s;94 mocked units passed
+in0.29s;79 finding cases passed in25.20s. All exit0 and XML zero failures/errors/
+skips.4279 unique tests;94 and79 selections overlap4270. No double counting.
+Earlier invalid643 exited2 after350 passing cases/KeyboardInterrupt;644 exited130.
+They were stopped for the final buffered-export guard correction and are not passes.
+All new evidence uses fresh paths; old evidence remains intact.
+
+Implementation: shared live final-send authorization for backups/artifacts/exports;
+service-owned regular/single-link/size/path/inode/timestamp validation; bounded private
+immutable snapshots; no source hashing/copying in writer reservations; current
+metadata/permissions and audit rechecked atomically; bounded atomic reconciliation;
+portable supported CLI code.54 new deterministic Atlas cases plus25 previous review
+regressions cover slow-prefetch logout/expiry/password/role/disablement (including
+surviving session rows), growth/replacement/content/truncation/limits/special files/
+links/ownership, immutable transmitted bytes, DB contention, audit and descriptor
+failures. No new execution engine or independent device worker pool.
+
+Cumulative checklist, OpenAPI equality, documentation references/anchors,155 source
+fingerprints, scoped text-only candidate paths and git diff integrity passed.
+Credential scan had one unchanged invalid synthetic PEM fixture at aggregation
+sanitization test line118; it was classified and retained, with no unexpected
+credential/private/temp/binary artifact found. No production key/output was exposed.
+
+Host-executed evidence is not independent GitHub CI or owner qualification. Owner
+clean installation/native Windows/ACL/systemd/TLS/proxy/Teleport/controlled vendor
+lab/real DR remain pending; exact commands and limitations are in readiness.
+This Atlas revision is uncommitted/unpushed. No controller invocation/modification,
+new branch/worktree/Issue/PR, package install, live/production or GitHub mutation.
+
+**Next exact action:** owner reviews the consolidated local revision and separately
+authorizes commit/push on codex/issue-170 / existing draft PR171. Do not run or
+troubleshoot the unreliable controller; its repair is separate. No merge/Issue
+closure is authorized. No remaining mandatory implementation/executable task and
+no automatic follow-up supervisor/session are asserted.

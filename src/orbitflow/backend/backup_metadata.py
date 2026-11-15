@@ -14,16 +14,17 @@ from .runs import RunUnavailable,RunConflict
 from orbitflow.result_spool import ResultSpool
 
 
-def file_digest(file):
-    value=hashlib.sha256();size=0
-    for block in iter(lambda:file.read(1024*1024),b''):
-        value.update(block);size+=len(block)
-    return value.hexdigest(),size
+from .protected_files import bounded_digest, snapshot, MAX_CAPTURE_BYTES
+
+
+def file_digest(file, limit=MAX_CAPTURE_BYTES):
+    return bounded_digest(file, limit)
 
 
 def backup_capture(context,path,observed_at):
     path=Path(path).absolute()
-    with path.open('rb') as file:sha256,size=file_digest(file)
+    file,sha256,size=snapshot(path)
+    file.close()
     return dict(version=1,device_id=context.device_id,management_ip=context.management_ip,observed_at=timestamp(observed_at),
                 path=str(path),sha256=sha256,size_bytes=size)
 
@@ -41,18 +42,8 @@ class BackupMetadata:
         path=Path(item['path'])
         if not path.is_absolute() or self.root.resolve()!=self.root or path.resolve()!=path or not path.is_relative_to(self.root) or path==self.root:
             raise RunUnavailable('Backup reference unavailable')
-        file=os.fdopen(os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0)),'rb')
-        try:
-            metadata=os.fstat(file.fileno())
-            if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink!=1 or metadata.st_size!=item['size_bytes']:
-                raise RunUnavailable('Backup integrity unavailable')
-            sha256,size=file_digest(file)
-            if sha256!=item['sha256'] or size!=item['size_bytes']:
-                raise RunUnavailable('Backup integrity unavailable')
-            file.seek(0)
-            return file
-        except BaseException:
-            file.close();raise
+        file,_,_=snapshot(path,expected=(item['sha256'],item['size_bytes']))
+        return file
 
     def publish(self,run_id,position,item,*,attempt=None):
         if type(position) is not int or position<1:raise ValueError('Invalid backup position')
@@ -71,6 +62,14 @@ class BackupMetadata:
         observed=timestamp(datetime.fromisoformat(attempt['observed_at']))
         binding=(attempt['device_id'],observed,'success' if item else 'failed',attempt['stage'])
         identity=str(uuid5(NAMESPACE_URL,json.dumps([run_id,position,'backup'])))
+        # Replayed committed receipts do not require rereading historical files.
+        with self.database.engine.connect() as c:
+            receipt=c.exec_driver_sql('SELECT device_id,observed_at,status,stage FROM configuration_backup_attempts WHERE run_id=? AND position=?',(run_id,position)).first()
+        if receipt:
+            if tuple(receipt)!=binding:raise ValueError('Backup receipt conflict')
+            return 'published' if item else 'failed'
+        if item:
+            with self._open(item):pass
         with self.database.transaction() as c:
             receipt=c.exec_driver_sql('SELECT device_id,observed_at,status,stage FROM configuration_backup_attempts WHERE run_id=? AND position=?',(run_id,position)).first()
             if receipt:
@@ -80,7 +79,6 @@ class BackupMetadata:
             facts=json.loads(device[0]) if device else {}
             if not facts.get('vendor','').strip() or not facts.get('serial_number','').strip():raise ValueError('Unverified backup device')
             if item:
-                with self._open(item):pass
                 previous=c.exec_driver_sql('SELECT backup_id FROM configuration_backups WHERE run_id=? AND position=?',(run_id,position)).first()
                 if previous is None:
                     c.exec_driver_sql('INSERT INTO configuration_backups VALUES (?,?,?,?,?,?,?,?)',(identity,run_id,position,item['device_id'],observed,item['path'],item['sha256'],item['size_bytes']))
@@ -106,17 +104,21 @@ class BackupMetadata:
         return dict(items=[dict(row._mapping) for row in rows],total=total,limit=limit,offset=offset,latest_attempt=dict(latest._mapping) if latest else None)
 
     def download(self,actor,identity):
-        # Raw configuration is a separately protected admin capability. Keep the
-        # descriptor owned here until the mandatory audit transaction commits.
         file=None
         try:
-            with self.database.transaction() as c:
+            with self.database.engine.connect() as c:
+                c.exec_driver_sql('BEGIN')
                 Administration._admin(c,actor)
                 row=c.exec_driver_sql('SELECT * FROM configuration_backups WHERE backup_id=?',(identity,)).first()
                 if row is None:raise RunUnavailable('Backup unavailable')
                 item=dict(row._mapping)
-                try:file=self._open(item)
-                except OSError:raise RunUnavailable('Backup unavailable') from None
+            try:file=self._open(item)
+            except OSError:raise RunUnavailable('Backup unavailable') from None
+            # No source read or hashing holds the application writer reservation.
+            with self.database.transaction() as c:
+                Administration._admin(c,actor)
+                current=c.exec_driver_sql('SELECT * FROM configuration_backups WHERE backup_id=?',(identity,)).first()
+                if current is None or dict(current._mapping)!=item:raise RunUnavailable('Backup changed during validation')
                 audit(c,actor,'configuration_backup_downloaded',identity)
             return file,item['size_bytes']
         except BaseException:

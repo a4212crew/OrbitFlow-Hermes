@@ -46,14 +46,10 @@ class ExportService:
 
     @staticmethod
     def _digest(file):
-        digest=hashlib.sha256()
-        size=0
-        for block in iter(lambda:file.read(1024*1024),b''):
-            size+=len(block)
-            if size > MAX_EXPORT_BYTES:raise RunUnavailable('Export exceeds byte bound')
-            digest.update(block)
+        from .protected_files import bounded_digest
+        result=bounded_digest(file,MAX_EXPORT_BYTES)
         file.seek(0)
-        return digest.hexdigest(),size
+        return result
 
     def create(self,actor_id,run_id):
         export_id=str(uuid4())
@@ -138,35 +134,27 @@ class ExportService:
         return value
 
     def _open(self,row):
+        from .protected_files import snapshot
         path=self._path(row['path'])
-        fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
-        file=os.fdopen(fd,'rb')
-        try:
-            info=os.fstat(file.fileno())
-            if (not stat.S_ISREG(info.st_mode) or info.st_nlink!=1
-                    or info.st_uid!=os.geteuid() or not 0<=info.st_size<=MAX_EXPORT_BYTES):
-                raise RunUnavailable('Unsafe export file')
-            if self._digest(file)!=(row['digest'],row['size_bytes']):raise RunUnavailable('Export integrity mismatch')
-            after=os.fstat(file.fileno())
-            current=path.stat(follow_symlinks=False)
-            if ((info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns)
-                    !=(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns,after.st_ctime_ns)
-                    or (current.st_dev,current.st_ino)!=(info.st_dev,info.st_ino)):
-                raise RunUnavailable('Export changed during validation')
-            return file
-        except BaseException:
-            file.close();raise
+        file,_,_=snapshot(path,limit=MAX_EXPORT_BYTES,
+            expected=(row['digest'],row['size_bytes']),digest_callback=self._digest)
+        return file
 
     def download(self,actor_id,export_id):
         file=None
         try:
-            with self.database.transaction() as c:
+            with self.database.engine.connect() as c:
+                c.exec_driver_sql('BEGIN')
                 row=c.exec_driver_sql('SELECT * FROM run_exports WHERE export_id=?',(export_id,)).first()
                 if row is None:raise RunUnavailable('Export unavailable')
-                item=row._mapping
+                item=dict(row._mapping)
                 self._authorize(c,actor_id,item['run_id'])
                 if item['state']!='ready':raise RunConflict('Export publication incomplete')
-                file=self._open(item)
+            file=self._open(item)
+            with self.database.transaction() as c:
+                self._authorize(c,actor_id,item['run_id'])
+                current=c.exec_driver_sql('SELECT * FROM run_exports WHERE export_id=?',(export_id,)).first()
+                if current is None or dict(current._mapping)!=item:raise RunConflict('Export changed during validation')
                 audit(c,actor_id,'run_export_downloaded',export_id)
             return file
         except BaseException:
@@ -183,16 +171,23 @@ class ExportService:
         if item['state'] in {'ready','failed'}:return self.get(actor_id,export_id)
         spool=self.registry._spool(run['path'],run['task'])
         try:
-            with spool.lease(),self.database.transaction() as c:
-                self._authorize(c,actor_id,item['run_id'])
-                # Re-read after the source lease; another recovery may have won.
-                item=dict(c.exec_driver_sql('SELECT * FROM run_exports WHERE export_id=?',(export_id,)).one()._mapping)
+            with spool.lease():
+                with self.database.engine.connect() as c:
+                    self._authorize(c,actor_id,item['run_id'])
+                    item=dict(c.exec_driver_sql('SELECT * FROM run_exports WHERE export_id=?',(export_id,)).one()._mapping)
+                validated=False
                 if item['state']=='prepared' and self._path(item['path']).is_file():
                     with self._open(item):pass
-                    self._complete(c,actor_id,export_id,item['run_id'])
-                elif item['state'] not in {'ready','failed'}:
-                    c.exec_driver_sql("UPDATE run_exports SET state='failed' WHERE export_id=?",(export_id,))
-                    c.exec_driver_sql('DELETE FROM run_dependencies WHERE run_id=? AND dependency_id=?',(item['run_id'],'export:'+export_id))
-                    audit(c,actor_id,'run_export_interrupted',export_id,'failed')
+                    validated=True
+                with self.database.transaction() as c:
+                    self._authorize(c,actor_id,item['run_id'])
+                    current=c.exec_driver_sql('SELECT * FROM run_exports WHERE export_id=?',(export_id,)).one()
+                    if dict(current._mapping)!=item:raise RunConflict('Export changed during recovery')
+                    if validated:
+                        self._complete(c,actor_id,export_id,item['run_id'])
+                    elif item['state'] not in {'ready','failed'}:
+                        c.exec_driver_sql("UPDATE run_exports SET state='failed' WHERE export_id=?",(export_id,))
+                        c.exec_driver_sql('DELETE FROM run_dependencies WHERE run_id=? AND dependency_id=?',(item['run_id'],'export:'+export_id))
+                        audit(c,actor_id,'run_export_interrupted',export_id,'failed')
         except BlockingIOError:raise RunConflict('Export source is busy') from None
         return self.get(actor_id,export_id)

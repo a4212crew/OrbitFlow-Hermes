@@ -1941,3 +1941,33 @@ probe remains local tsh status with manual login/OTP and no reachability claim.
 Known handled failures now have safe exception IDs/causal frames correlated with
 request ID, error code, route template and workflow; arbitrary messages/bodies/
 queries/credentials remain excluded by the shared formatter.
+
+
+## Atlas final revision — protected delivery contract
+
+Protected backup/artifact delivery revalidates the current session, same account
+and current administrator role before every chunk, including before the first
+chunk. Logout, expiry, password/session revocation, demotion or disablement aborts
+the stream without another protected chunk. Checks also guard the final ASGI send
+outside middleware buffering. Report exports share the final-send guard and retain
+current session/operator/device-scope checks. An already started response closes on failure; clients
+must not treat a partial body as a valid download. No-store, sanitized diagnostics,
+mandatory audited access and descriptor cleanup remain enforced.
+
+Backup/artifact delivery is limited to128MiB per file; report exports to256MiB.
+Only owned regular single-link files from the registered root/path are accepted.
+Source reads are bounded by the initial permitted byte count plus one growth
+probe; inode/device/type/link/owner/size/mtime/ctime and path identity are checked
+before and after validation. Growth, replacement, content changes, links or special
+files fail closed. Streaming reads a private validated snapshot, so later source
+modifications cannot alter delivered bytes. Temporary copies are private, bounded,
+automatically closed/unlinked under outputs/runs/artifact_delivery; they are not
+new retained sources or ordinary exportable artifacts. Disk exhaustion fails closed.
+
+Snapshot copying/hashing and artifact reconciliation run outside application writer
+reservations. Authorization/metadata/ownership are rechecked in the short final
+transaction with mandatory audit before delivery/publication. Reconciliation is
+bounded to10000 entries and256MiB total, publishing atomically only after success;
+prior inventory remains intact on failure. Native Windows uses portable path/link/
+descriptor checks and binary reads; POSIX enforces service UID ownership. Native
+Windows filesystem ACL qualification remains an external owner check.

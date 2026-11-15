@@ -1,11 +1,10 @@
 # Issue170 independent pre-PR security and reliability review
 
-Date:2026-11-15. **IMPLEMENTATION COMPLETE — PR REVIEW READY.** Semantic review and final frozen-source
-acceptance are complete.
-All original findings and the workbook race are corrected. Historical findings and
-checkpoints below are preserved; the final closure at the end controls current
-status. Review is code/contract/test inspection and deterministic validation, not
-owner deployment/live certification.
+Date:2026-11-16. **IMPLEMENTATION COMPLETE — PR REVIEW READY (Atlas revision)**.
+All original and latest Atlas findings are resolved in the local revision, with
+completed cumulative semantic review and final unchanged-source gates. Historical
+reviews/checkpoints below are retained; final Atlas closure at the end controls.
+Owner validation/publication remains separate and no production readiness is claimed.
 
 ## Findings (historical — all resolved)
 
@@ -211,3 +210,68 @@ real disaster-recovery drills remain pending. No dependency installation, contro
 operation, live device/production service access or commit/push/PR/merge occurred.
 **Next action: owner/Atlas PR review using the readiness report; no automatic or
 unauthorized lifecycle action.** All earlier resume instructions are superseded.
+
+
+## Atlas comment6894139996 — revision review
+
+All three Atlas findings are implemented in this existing worktree. The current
+PR-readiness report records the complete A–F matrix and exact owner commands.
+Protected chunk rechecks run at the actual outer ASGI send as well as before yield;
+a slow-send regression explicitly permits prefetch before revoking access. Private
+bounded snapshots make source mutation after audit irrelevant to transmitted bytes.
+Hash/copy I/O is outside owning DB writer reservations; final authority/metadata/audit
+are rechecked atomically. Growth/content/path/size/owner/link and descriptor-error
+scenarios have deterministic regression coverage. No new device engine/pool.
+
+Paginated GitHub scope verified181 cumulative files at8bcbadc, not just its166-file
+latest revision. All15 earlier foundation files (dependencies, migrations0001–0006,
+resolver/logging, indexes and aggregation test) are reviewed explicitly. Current
+scope183 includes the2 new Atlas modules. New full freeze/gates remain required;
+337 affected tests passed in88.94s at640. No source publication or controller work.
+
+
+Corrected freeze648 is now the final acceptance source. Report exports also share
+the outer final-send guard, preserving current operator/device scope across slow
+middleware sends. An actual ASGI logout-after-prefetch case was added.647 focused
+passed125 in29.95s;155 source/test/schema/deployment/configuration files are frozen.
+Full649/scale650/findings652 are active; mocked651 passed94 in0.29s. Interrupted
+643/644 gates are excluded from acceptance. No final completion claim until exit0
+and verified complete results. Scope and owner handover are in the current report.
+
+
+## Final Atlas review closure — 2026-11-16
+
+All Atlas comment6894139996 corrections pass final acceptance: live session/same-
+account/admin checks before each protected final send; immutable bounded private
+snapshots with descriptor/path/owner/link/size/timestamp checks; no source copy/hash
+under owning writer reservations; atomic final permission/metadata/audit checks;
+reconciled current API/operator/index documentation and cumulative review scope.
+The final-send guard also fixes slow-prefetch report exports. Existing configuration
+backup/password/digest/verification/save/Unknown/no-replay policies remain intact.
+
+Published8bcbadc review coverage is now corrected from only166 latest-revision
+files to181 cumulative files including15 earlier files. The local Atlas revision
+adds2 modules, total183; reviewed-file inventory covers them all. Every original
+A–F/phase1–8 acceptance criterion has implementation/test evidence in readiness.
+No confirmed blocking implementation/security/data-integrity defect remains.
+
+Actual final gates:4270 non-scale passed in775.78s;9 scale passed in794.04s;
+94 independently mocked orchestration passed in0.29s;79 original/new review cases
+passed in25.20s. The latter2 selections overlap4270;4279 unique tests total.
+Every process exit0, zero XML failures/errors/skips; existing JUnit-format warnings
+only. Source/test/schema/deployment/configuration freeze648 contains155 unchanged
+hashes. Interrupted invalid643/644 runs are excluded, with their partial outcomes
+preserved in the tracker. No evidence path was overwritten.
+
+OpenAPI equality, all cumulative file/contract/review evidence, documentation paths/
+anchors and diff checks passed. No unexpected credential or unrelated/private/temp
+artifact was found. One pre-existing invalid PEM marker fixture in aggregation
+sanitization tests is explicitly classified; no actual key material was exposed.
+These are Codex host results, not independent GitHub checks or owner live evidence.
+
+This revision remains uncommitted/unpushed; no PR/Issue/controller lifecycle action,
+controller module modification, dependency install or live-device/production access.
+Owner clean install/native Windows/ACL/systemd/TLS/proxy/Teleport/lab/real DR are
+pending. The readiness report contains exact owner commands and limitations.
+Next: separately authorized owner review/publication on the same branch/PR only.
+All earlier continuation instructions are superseded; no mandatory work is deferred.

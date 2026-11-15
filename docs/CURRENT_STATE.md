@@ -1352,3 +1352,23 @@ included in4216. Authentication writer/hash isolation, bounded admission, workbo
 revocation boundaries, safe exports/descriptor ownership and API offload/revocation
 fixes are verified. OpenAPI/docs/diff/fingerprints passed. Owner/live/install/DR
 acceptance remains pending; see the [final review](architecture/issue-170-independent-review.md).
+
+
+Atlas review of Issue170/PR171 head8bcbadc requires protected-download session/admin
+checks through the final send, bounded immutable file delivery and cumulative PR
+review evidence. These corrections are implemented in the existing worktree; new
+final acceptance is pending. Prior4225-test evidence does not certify this revision.
+PR remains unmerged/draft; no controller or production operation is authorized.
+
+
+Issue170 Atlas final revision (2026-11-16): IMPLEMENTATION COMPLETE — PR REVIEW READY
+locally.4270 non-scale plus9 scale passed against unchanged155-file freeze (4279
+unique);94 mocked orchestration and79 review cases passed separately and overlap
+the full gate. All183 cumulative local files reviewed (181 at published8bcbadc,
+166 in its latest revision plus15 earlier, with2 new Atlas modules now). Shared
+live authorization protects final ASGI sends and immutable bounded file snapshots;
+source hashing/copying is outside writer locks. OpenAPI/index/operator/docs/review
+scope corrected. See the final readiness/tracker entries; they supersede older
+pending statements. Changes remain uncommitted/unpushed; draft PR171 is unmerged.
+Owner install/Windows/ACL/systemd/TLS/proxy/Teleport/lab/actual DR stay pending;
+no production readiness, controller work or GitHub CI certification is claimed.

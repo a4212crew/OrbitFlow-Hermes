@@ -8,8 +8,11 @@ from .authorization import Administration
 from .security import audit
 from .runs import RunConflict,RunUnavailable
 from .backup_metadata import file_digest
+from .protected_files import snapshot
 
 MAX_BYTES=128*1024*1024
+MAX_TOTAL_BYTES=256*1024*1024
+MAX_ENTRIES=10000
 
 
 def register_root(database,spool,kind,path):
@@ -44,30 +47,35 @@ class ProtectedArtifacts:
         return dict(row._mapping)
 
     @staticmethod
-    def _open(root,name):
+    def _open(root,name,*,expected=None):
         root=Path(root)
         if Path(name).name!=name or name in {'','.','..'} or root.resolve()!=root:raise RunUnavailable('Artifact unavailable')
         path=root/name
         if path.resolve()!=path:raise RunUnavailable('Linked artifact')
-        file=os.fdopen(os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK),'rb')
-        try:
-            info=os.fstat(file.fileno())
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or info.st_size>MAX_BYTES:raise RunUnavailable('Artifact unavailable')
-            return file
-        except BaseException:file.close();raise
+        file,_,_=snapshot(path,limit=MAX_BYTES,expected=expected)
+        return file
+
+    def _stopped(self,c,actor,identity):
+        source=self._source(c,actor,identity)
+        for table in ('configuration_operations','manual_operations','configuration_observation_jobs'):
+            if c.exec_driver_sql(f"SELECT 1 FROM {table} WHERE run_path=? AND state='running'",(source['path'],)).first():raise RunConflict('Artifact owner still running')
+        if source['source_job_id'] and c.exec_driver_sql("SELECT 1 FROM inventory_jobs WHERE job_id=? AND state IN ('queued','running')",(source['source_job_id'],)).first():raise RunConflict('Artifact owner still running')
+        return source
+
+    @staticmethod
+    def _roots(c,identity):
+        return [tuple(row) for row in c.exec_driver_sql('SELECT kind,path FROM protected_artifact_roots WHERE run_id=? ORDER BY kind',(identity,))]
 
     def reconcile(self,actor,identity):
         with self.database.engine.connect() as c:source=self._source(c,actor,identity)
         spool=self.registry._spool(source['path'],source['task'])
-        with spool.lease(),self.database.transaction() as c:
-            self._source(c,actor,identity)
-            for table in ('configuration_operations','manual_operations','configuration_observation_jobs'):
-                if c.exec_driver_sql(f"SELECT 1 FROM {table} WHERE run_path=? AND state='running'",(source['path'],)).first():raise RunConflict('Artifact owner still running')
-            if source['source_job_id'] and c.exec_driver_sql("SELECT 1 FROM inventory_jobs WHERE job_id=? AND state IN ('queued','running')",(source['source_job_id'],)).first():raise RunConflict('Artifact owner still running')
-            audit(c,actor,'protected_artifact_reconciliation_requested',identity)
-            roots=c.exec_driver_sql('SELECT kind,path FROM protected_artifact_roots WHERE run_id=?',(identity,)).all()
-            c.exec_driver_sql('UPDATE protected_artifacts SET available=0 WHERE run_id=?',(identity,))
-            count=0;total=0
+        with spool.lease():
+            with self.database.transaction() as c:
+                self._stopped(c,actor,identity)
+                roots=self._roots(c,identity)
+                audit(c,actor,'protected_artifact_reconciliation_requested',identity)
+            count=0;total=0;values=[]
+            # Source lease, bounded entries/bytes; no application write lock during I/O.
             for kind,root in roots:
                 root=Path(root)
                 if root.resolve()!=root:raise RunUnavailable('Linked artifact root')
@@ -75,16 +83,21 @@ class ProtectedArtifacts:
                 with os.scandir(root) as entries:
                     for entry in entries:
                         count+=1
-                        if count>10000:raise RunConflict('Artifact inventory exceeds bound')
+                        if count>MAX_ENTRIES:raise RunConflict('Artifact inventory exceeds bound')
                         if Path(entry.name).suffix not in {'.txt','.xlsx'}:continue
-                        with self._open(root,entry.name) as file:
-                            if total+os.fstat(file.fileno()).st_size>256*1024*1024:raise RunConflict('Artifact snapshot exceeds byte bound')
-                            sha256,size=file_digest(file)
+                        if total+entry.stat(follow_symlinks=False).st_size>MAX_TOTAL_BYTES:raise RunConflict('Artifact snapshot exceeds byte bound')
+                        with self._open(root,entry.name) as file:sha256,size=file_digest(file)
                         total+=size
-                        if total>256*1024*1024:raise RunConflict('Artifact snapshot exceeds byte bound')
+                        if total>MAX_TOTAL_BYTES:raise RunConflict('Artifact snapshot exceeds byte bound')
                         artifact=str(uuid5(NAMESPACE_URL,identity+':'+kind+':'+entry.name))
-                        c.exec_driver_sql('INSERT INTO protected_artifacts VALUES (?,?,?,?,?,?,1) ON CONFLICT(artifact_id) DO UPDATE SET sha256=excluded.sha256,size_bytes=excluded.size_bytes,available=1',(artifact,identity,kind,entry.name,sha256,size))
-            audit(c,actor,'protected_artifacts_reconciled',identity)
+                        values.append((artifact,identity,kind,entry.name,sha256,size))
+            with self.database.transaction() as c:
+                self._stopped(c,actor,identity)
+                if self._roots(c,identity)!=roots:raise RunConflict('Artifact ownership changed')
+                c.exec_driver_sql('UPDATE protected_artifacts SET available=0 WHERE run_id=?',(identity,))
+                for value in values:
+                    c.exec_driver_sql('INSERT INTO protected_artifacts VALUES (?,?,?,?,?,?,1) ON CONFLICT(artifact_id) DO UPDATE SET sha256=excluded.sha256,size_bytes=excluded.size_bytes,available=1',value)
+                audit(c,actor,'protected_artifacts_reconciled',identity)
         return self.list(actor,identity)
 
     def list(self,actor,identity,limit=100,offset=0):
@@ -97,15 +110,20 @@ class ProtectedArtifacts:
 
     def download(self,actor,identity):
         file=None
+        query='SELECT a.*,r.path FROM protected_artifacts a JOIN protected_artifact_roots r USING(run_id,kind) WHERE artifact_id=?'
         try:
-            with self.database.transaction() as c:
+            with self.database.engine.connect() as c:
+                c.exec_driver_sql('BEGIN')
                 Administration._admin(c,actor)
-                row=c.exec_driver_sql('SELECT a.*,r.path FROM protected_artifacts a JOIN protected_artifact_roots r USING(run_id,kind) WHERE artifact_id=?',(identity,)).first()
+                row=c.exec_driver_sql(query,(identity,)).first()
                 if row is None or not row._mapping['available']:raise RunUnavailable('Artifact unavailable')
                 item=dict(row._mapping);self._source(c,actor,item['run_id'])
-                file=self._open(item['path'],item['name'])
-                sha256,size=file_digest(file);file.seek(0)
-                if (sha256,size)!=(item['sha256'],item['size_bytes']):raise RunUnavailable('Artifact changed; reconcile explicitly')
+            file=self._open(item['path'],item['name'],expected=(item['sha256'],item['size_bytes']))
+            size=item['size_bytes']
+            with self.database.transaction() as c:
+                self._source(c,actor,item['run_id'])
+                current=c.exec_driver_sql(query,(identity,)).first()
+                if current is None or dict(current._mapping)!=item:raise RunUnavailable('Artifact changed during validation')
                 audit(c,actor,'protected_artifact_downloaded',identity)
             return file,size
         except BaseException:

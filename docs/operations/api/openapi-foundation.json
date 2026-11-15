@@ -5426,7 +5426,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Audited producer-owned protected artifact",
+            "description": "Audited producer-owned private snapshot, maximum128MiB; session/admin rechecked before every chunk",
             "content": {
               "application/octet-stream": {}
             }
@@ -11281,7 +11281,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Protected configuration capture; admin only",
+            "description": "Private validated configuration snapshot, maximum128MiB; live session/admin checks before every chunk",
             "content": {
               "application/octet-stream": {}
             }
