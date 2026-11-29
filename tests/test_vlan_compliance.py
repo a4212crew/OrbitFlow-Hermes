@@ -196,7 +196,7 @@ def test_application_failure_isolation_and_safe_reusable_results(tmp_path, monke
     for secret in ("synthetic-password", "synthetic-user", "secret-output", "never-output"):
         assert secret not in output_text
     path = report.export_compliance_spool(run.spool_path, tmp_path / "compliance.xlsx")
-    assert not run.spool_path.exists()
+    assert run.spool_path.exists()
     workbook = load_workbook(path)
     try:
         assert workbook.sheetnames == ["Interface Results", "Database Results", "Run Errors", "Details"]
@@ -221,7 +221,7 @@ def test_report_failure_recovery_never_recollects(tmp_path, monkeypatch):
     monkeypatch.setattr(report, "write_tables", writer)
     report.export_compliance_spool(spool_path, tmp_path / "recovered.xlsx")
     assert events == previous
-    assert not spool_path.exists()
+    assert spool_path.exists()
 
 
 @pytest.mark.parametrize("stage", [None, "interfaces"])

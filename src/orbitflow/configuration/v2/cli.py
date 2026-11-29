@@ -55,7 +55,7 @@ def _main(argv, logger, progress):
     generate.add_argument("--max-concurrent-devices", type=int)
     for name in ("proxy", "cluster", "bastion-host", "bastion-user"):
         generate.add_argument("--" + name)
-    generate.add_argument("--inventory-path", default="data/inventory/inventory.json")
+    generate.add_argument("--inventory-path", default="data/application/orbitflow.db")
     generate.add_argument("--config", default="orbitflow.toml")
     generate.add_argument("--teleport-key-path", type=Path)
     generate.add_argument("--teleport-cert-path", type=Path)

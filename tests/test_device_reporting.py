@@ -366,7 +366,7 @@ def test_1500_device_batch_writes_once(tmp_path, monkeypatch):
     assert sum(1 for _ in workbook['Interfaces'].values) == 1501
     assert sum(1 for _ in workbook['VLAN_Database'].values) == 1501
     workbook.close()
-    assert list((tmp_path / 'runs').iterdir()) == []
+    assert len(list((tmp_path / 'runs').iterdir())) == 1
 
 
 def test_command_uses_shared_loader_and_supplied_routing(tmp_path, monkeypatch):
@@ -602,7 +602,7 @@ def test_report_spool_retry_without_connections(tmp_path, monkeypatch, explicit_
     book = load_workbook(path, read_only=True)
     assert sum(1 for _ in book['Interfaces'].values) == 2
     book.close()
-    assert not spool.exists()
+    assert spool.exists()  # New sources are retained after export.
 
 
 def expand_report_ids(value):
@@ -758,7 +758,7 @@ def test_legacy_699_outcomes_offline_retry_preserves_seven_failures(tmp_path, mo
     finally:
         book.close()
     reporting.export_report_spool(spool.path, path)
-    assert not spool.path.exists()
+    assert spool.path.exists()  # New sources are retained after export.
     reporting.connect_device.assert_not_called()
 
 

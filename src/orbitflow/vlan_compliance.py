@@ -1,6 +1,7 @@
 """Application workflow: observe once per device, analyze, spool, then export."""
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 import re
 import sys
@@ -11,7 +12,7 @@ from orbitflow.compliance import JsonPolicyProvider, evaluate_vlan_compliance
 from orbitflow.compliance.vlan import safe_data
 from orbitflow.compliance.methodology import resolve_methodologies
 from orbitflow.execution import execute_devices, Progress
-from orbitflow.inventory import DeviceInventoryResolver, JsonInventoryStore
+from orbitflow.inventory import DeviceInventoryResolver, open_inventory_store
 from orbitflow.logging import module_logger, sanitize_text
 from orbitflow.result_spool import ResultSpool
 from orbitflow.targets import REQUIRED_COLUMNS
@@ -35,9 +36,10 @@ class ComplianceRun:
 
 @timed('collection')
 def collect_compliance(targets, transport_config, *, policy_provider=None,
-                       inventory_path="data/inventory/inventory.json",
+                       inventory_path="data/application/orbitflow.db",
                        spool_root="outputs/runs/vlan_compliance", log_root="outputs/logs",
-                       execution_config=None, output=None, methodology_report=False):
+                       execution_config=None, output=None, methodology_report=False,
+                       authorize_target=None,on_spool_created=None,on_attempt=None,on_collection_complete=None,on_projection=None):
     """Return a recoverable JSON result handle, independent of Excel or any UI.
 
     A provider is loaded once before connecting. One worker owns each target's
@@ -57,7 +59,8 @@ def collect_compliance(targets, transport_config, *, policy_provider=None,
 
     status = Progress(output if output is not None else sys.stdout)
     spool = ResultSpool.create(spool_root, "vlan_compliance", len(targets), clean=clean)
-    store = JsonInventoryStore(inventory_path)
+    if on_spool_created is not None:on_spool_created(spool.path)
+    store = open_inventory_store(inventory_path)
     counts = dict.fromkeys(("compliant", "non_compliant", "not_applicable", "unable_to_assess"), 0)
     failed_devices = 0
     with module_logger("compliance", "vlan_compliance", log_root=log_root) as (logger, _):
@@ -81,6 +84,7 @@ def collect_compliance(targets, transport_config, *, policy_provider=None,
             try:
                 if not all(isinstance(target.get(k), str) and target[k].strip() for k in REQUIRED_COLUMNS):
                     raise ValueError("Missing target fields")
+                if authorize_target is not None:authorize_target(ip)
                 stage = "connect"
                 status(f"[{position}/{len(targets)}]: connecting")
                 with connect_device(ip, DeviceCredentials(target["username"], target["password"],
@@ -88,6 +92,7 @@ def collect_compliance(targets, transport_config, *, policy_provider=None,
                     stage = "inventory"
                     with DeviceCLI(session) as cli:
                         context = DeviceInventoryResolver(store).resolve(session, management_ip=ip, cli=cli)
+                        if authorize_target is not None:authorize_target(ip)
                         for stage, service in (("interfaces", InterfaceService()), ("vlans", VlanService())):
                             try:
                                 result = service.collect(session, context, cli=cli)
@@ -105,6 +110,9 @@ def collect_compliance(targets, transport_config, *, policy_provider=None,
             status(f"[{position}/{len(targets)}]: evaluated")
             payload = {"schema_version": 1, "policy_id": policy.policy_id,
                        "findings": findings, "errors": safe_data(errors, clean)}
+            if context is not None and hasattr(store,'database') and context.vendor.strip() and context.serial_number.strip():
+                from orbitflow.backend.compliance_projection import compliance_capture
+                payload['capture']=compliance_capture(context,policy,findings,datetime.now(timezone.utc),success=not bool(errors))
             if methodology_report:
                 try:
                     payload["methodologies"] = resolve_methodologies(
@@ -132,9 +140,14 @@ def collect_compliance(targets, transport_config, *, policy_provider=None,
                 payload = outcome.value
             failed = bool(payload["errors"])
             spool.append(outcome, payload=payload, target=ip, failed=failed)
+            if on_attempt is not None:on_attempt(outcome.position,ip,payload)
 
         with spool.collection():
             execute_devices(enumerate(targets, 1), collect, config=execution_config, on_outcome=persist)
+        if on_collection_complete is not None:on_collection_complete()
+        if hasattr(store,'database'):
+            from orbitflow.backend.compliance_projection import replay_compliance_run
+            replay_compliance_run(spool,store.database,on_projection=on_projection)
         # Summaries describe committed JSONL only; a failed sink returns no summary.
         for record in spool.records():
             failed_devices += record["status"] == "failed"

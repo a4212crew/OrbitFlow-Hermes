@@ -132,7 +132,8 @@ def test_api_keeps_output_ownership_and_cli_retains_saved_path(tmp_path, capsys)
         return spool.consume(save)
     assert export([]) == destination
     output = capsys.readouterr().out
-    assert str(destination) in output and 'removed after successful export' in output
+    assert str(destination) in output and str(spool.path) in output
+    assert spool.path.exists() and 'removed after successful export' not in output
 
 
 def test_worker_stage_payload_and_exception_text_never_echo(capsys):

@@ -1,6 +1,15 @@
 # Backend HTTP API consumer contract — future frontend implementers
 
-**Status: Owner-approved design, NOT implemented HTTP API.** The routes and response examples below are **illustrative target contracts**, subject to precise naming/schema verification when Codex implements them. Do not build a production frontend against these examples until published OpenAPI and live contract tests confirm them.
+Current contract: [Backend API v1 independent client guide](backend-v1.md), with
+[complete OpenAPI](openapi-foundation.json) and
+[Issue170 acceptance/PR report](../../architecture/issue-170-pr-readiness.md).
+Earlier foundation increments below are historical implementation checkpoints.
+
+**Current implementation:** API v1 is documented by the guide/schema above.
+The material below is retained approved design history; illustrative endpoint
+names/roles/examples are not runtime declarations. Use the current guide and
+OpenAPI for integration, and the acceptance report for exact validation.
+
 
 Start with [backend architecture](../../architecture/backend-api-architecture.md), [API logging](../../architecture/api-logging-contract.md), [implementation coordination](../../architecture/backend-implementation-plan.md), [current implemented capabilities](../../CURRENT_STATE.md), and existing supported Python API documentation in [operations](../). This file will become the entry point for independent GUI developer agents. **No GUI code belongs in OrbitFlow-Evo.**
 
@@ -184,3 +193,9 @@ OpenAPI source schemas and deterministic response fixture tests must match every
 ## API logging and troubleshooting
 
 Every call gets `X-Request-ID`; find corresponding safe access records under configured `outputs/logs/api/YYYY-MM-DD/access.log` and exception records under `api/YYYY-MM-DD/exceptions.log` (proposed target). Job/run IDs join `jobs` and existing module logs. Only backend administrators may inspect protected logs; frontend users receive safe error codes and user actions, never raw tracebacks. See [logging architecture](../../architecture/api-logging-contract.md).
+
+
+Current implementation, test evidence and owner-dependent checks are consolidated
+in the [API v1 guide](backend-v1.md) and
+[acceptance report](../../architecture/issue-170-pr-readiness.md).
+Linux deployment examples are in the [operations package](backend-foundation.md#linux-service-and-tls-proxy-package).

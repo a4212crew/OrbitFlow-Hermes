@@ -54,7 +54,7 @@ Profile paths:
 | templates | data/input/generated_template |
 | plans | outputs/reports/plan_configuration |
 | execution_reports | outputs/reports/configuration_execution |
-| inventory | data/inventory/inventory.json |
+| inventory | data/application/orbitflow.db |
 
 Each applicable live operation prompts `Concurrent devices [1-5, default 1]:`. Blank means one; other than integers 1-5 reprompt. Selection is never persisted. Apply concurrency is a separate selection bound into executor preparation. Offline work never prompts concurrency or checks Teleport.
 
@@ -161,7 +161,7 @@ output but failed EdgeSwitch/XR aggregation. The same console path now has
 complete/partial parser-to-workbook regression coverage and distinct safe error
 categories. Revised live validation and actual sanitized termination snippets
 remain pending; OneDrive spool cleanup was deferred, without invalidating the
-workbook. See [report revision status](device-interface-vlan-report.md#first-windows-console-run-revision-2026-10-24).
+workbook. See [report revision status](device-interface-vlan-report.md#verified-evidence-and-remaining-owner-acceptance-2026-10-24).
 
 Issue #154 revision (2026-10-26): existing Execute Approved Plan uses the same
 executor and reports Templates 10/12 as Presence verified only for trustworthy
@@ -222,3 +222,10 @@ and prevents new automatic save. See the [grouped validation](manual-configurati
 ## Shared run processing (Issue #162)
 
 New applicable run results use direct run-specific SQLite persistence and sanitized stage timing. Existing inputs, arguments, menus and public outputs remain unchanged; explicit historical recovery never recollects. See the [processing/recovery guide](run-processing.md) for storage, retention, timing fields, Linux/Windows checks and limitations.
+
+
+Issue #170 inventory compatibility: new workflow defaults/new console profiles
+select `data/application/orbitflow.db`. Explicit JSON paths and existing profiles
+retain their existing storage behavior. No historical observations are imported;
+only a freshly verified unique vendor/serial can preserve an old device ID.
+See the [shared inventory contract](../operations/api/backend-foundation.md#canonical-inventory-and-historical-compatibility).

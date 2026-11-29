@@ -29,7 +29,7 @@ Public functions:
 | `create_template(directory='data/input/generated_template')` | Offline; returns an exclusively allocated `Path` named `manual_config_YYYYMMDD_NNN.xlsx`. |
 | `load_rows(path)` | Offline; returns source-ordered row dictionaries: `source_row`, `management_ip`, `commands` (literal nonblank list), `error`, and optional `command_lines` (original one-based cell lines). Invalid cells are discarded with a fixed diagnostic; malformed headers or >10000 rows fail the workbook. |
 | `summary(rows, execution_config=ExecutionConfig(1), settings=CaptureSettings())` | Offline; returns digest, rows/devices/commands/invalid counts and concurrency. Digest binds exact ordered row content and settings. |
-| `execute(rows, *, profile, password, confirmation_digest, credentials, transport_config, execution_config=ExecutionConfig(1), settings=CaptureSettings(), inventory_path='data/inventory/inventory.json', run_root='outputs/runs/manual_configuration', backups_dir='outputs/backups/configuration', progress=None, on_started=None, reports_dir='outputs/reports/manual_configuration', on_output=None)` | Network/apply; verifies local password and exact summary confirmation before allocation or connection. Copies and validates rows; groups same-IP rows, using shared device scheduling and one DeviceSession/live CLI channel per canonical IP group. Returns retained run `Path`; refreshes one consolidated workbook through the scheduler completion callback before waiting for other devices. Configuration exceptions produce Incomplete row records; persistence/interrupt failures can propagate with recovery retained. Never retry the run automatically. |
+| `execute(rows, *, profile, password, confirmation_digest, credentials, transport_config, execution_config=ExecutionConfig(1), settings=CaptureSettings(), inventory_path='data/application/orbitflow.db', run_root='outputs/runs/manual_configuration', backups_dir='outputs/backups/configuration', progress=None, on_started=None, reports_dir='outputs/reports/manual_configuration', on_output=None)` | Network/apply; verifies local password and exact summary confirmation before allocation or connection. Copies and validates rows; groups same-IP rows, using shared device scheduling and one DeviceSession/live CLI channel per canonical IP group. Returns retained run `Path`; refreshes one consolidated workbook through the scheduler completion callback before waiting for other devices. Configuration exceptions produce Incomplete row records; persistence/interrupt failures can propagate with recovery retained. Never retry the run automatically. |
 | `regenerate_report(run_path, output=None, *, reports_dir='outputs/reports/manual_configuration', management_ip=None, replace=False)` | Offline; returns an exclusively allocated report `Path`. Defaults under `outputs/reports/manual_configuration/`; explicit existing paths fail unless replace=True requests atomic refresh. Reads durable input/intents/results, never network or replay. |
 
 `CaptureSettings(first_response=10.0, inactivity=1.0, maximum=30.0,
@@ -235,3 +235,22 @@ See [commands and owner lab procedure](../user_manual/manual-configuration.md#gr
 Protected skill reconciliation: [exact Atlas handoff](issue-158-atlas-handoff.md).
 
 New run outcomes and events are committed into the same run-specific SQLite store. Protected captures, grouped-shell/save policy, public signatures and timestamp/numeric folder names remain unchanged. Legacy JSONL journals remain readable. See [run processing](../user_manual/run-processing.md) for timing fields, offline recovery and validation.
+
+
+## Protected HTTP adapter and optional backend hooks
+
+The [backend foundation guide](api/backend-foundation.md#protected-manual-http-lifecycle-issue-170-increment)
+documents opt-in admin preparation, synchronous explicit confirmation, durable
+status/cancellation/recovery/outcomes and SSE. HTTP never queues a password or raw
+authored CLI. Pause the managed worker before confirmation; the same exclusive
+worker lock prevents overlapping execution. Existing standalone defaults remain.
+
+`execute(..., authorize_target=None, cancellation_requested=None, export_report=True)`
+adds optional callable boundary hooks. `authorize_target(ip)` may raise before
+connection, each new authored command and automatic save. The zero-argument
+cancellation predicate requests the existing safe stop/cleanup path; it never
+forces channel/thread interruption or replay. Both default to absent for existing
+CLI/Python callers. `export_report=False` retains the sanitized journal, receive
+captures and independent outcomes without automatic Excel. Default True retains
+existing consolidated report behavior. The existing on_started callback must
+complete before networking; a registration/audit failure prevents connection.

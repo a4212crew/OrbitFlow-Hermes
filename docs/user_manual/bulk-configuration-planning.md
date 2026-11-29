@@ -67,7 +67,7 @@ Run from the repository root, activate the environment, install dependencies, an
 | `--bastion-user VALUE` | Bastion user; required for live observation |
 | `--teleport-key-path PATH` | Optional CLI identity private-key path; Linux operators normally supply the active Teleport identity |
 | `--teleport-cert-path PATH` | Optional CLI identity certificate path; Linux operators normally supply matching certificate |
-| `--inventory-path PATH` | Inventory snapshot, default `data/inventory/inventory.json` |
+| `--inventory-path PATH` | Inventory snapshot, default `data/application/orbitflow.db` |
 | `--config PATH` | Execution TOML config, default `orbitflow.toml` |
 | `--max-concurrent-devices N` | Optional override of configured per-device concurrency; positive integer, use `1` for serialized read-only testing |
 
@@ -1026,3 +1026,10 @@ planning binding, age, trust and authorization restrictions still apply.
 See the [audit and owner validation steps](../operations/issue-162-processing-audit.md#fresh-collection-contract-revision-2026-10-31).
 
 Shared internal run storage, timing and recovery: [processing guide](run-processing.md). Existing workflow arguments and public outputs remain unchanged.
+
+
+New shared-spool runs retain their source `r.db` after successful output and register
+central provenance before collection. Configuration and backup sources are protected.
+Existing recovery commands and artifact identities remain unchanged; historical
+unretained manifests keep their prior cleanup semantics. See the
+[retention and selected cleanup contract](../operations/api/backend-foundation.md#universal-cli-retention-protected-exports-and-selected-cleanup-2026-11-15).

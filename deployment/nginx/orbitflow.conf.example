@@ -1,0 +1,44 @@
+# Include in the nginx http context after adapting server_name/certificate paths.
+# Application authentication/CSRF/RBAC remain mandatory; this proxy grants no role.
+map $request_method $orbitflow_safe_method {
+    default OTHER;
+    GET GET;
+    POST POST;
+    PUT PUT;
+    DELETE DELETE;
+    OPTIONS OPTIONS;
+    HEAD HEAD;
+}
+log_format orbitflow_safe escape=json
+    '{"proxy_request_id":"$request_id","backend_request_id":"$upstream_http_x_request_id",'
+    '"method":"$orbitflow_safe_method","status":$status,"duration":$request_time}';
+server {
+    listen 443 ssl;
+    server_name orbitflow.example.net;
+    ssl_certificate /etc/ssl/orbitflow/fullchain.pem;
+    ssl_certificate_key /etc/ssl/orbitflow/private.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:OrbitFlowTLS:10m;
+    client_max_body_size 16m;
+    client_body_timeout 30s;
+    # Safe scalar access outcomes include proxy-level failures, without URLs,
+    # headers or credential bodies. nginx error messages can embed raw URLs;
+    # suppress that separate sink and use access outcomes/application diagnostics.
+    access_log /var/log/nginx/orbitflow-access.log orbitflow_safe;
+    error_log /dev/null crit;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    location /api/v1/ {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header X-Forwarded-Proto "";
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3700s;
+        proxy_send_timeout 60s;
+    }
+    location / { return 404; }
+}

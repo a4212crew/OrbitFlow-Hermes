@@ -317,3 +317,6 @@ The approved design direction for future controlled device changes is documented
 - [MAC address lookup](mac-address-lookup.md): independent observation capabilities, exact joins and two-action console workflow.
 
 Issue #149 makes [shared aggregation](aggregation-relationships.md#issue-149-owner-approved-relationship-only-migration) authoritative for member/parent identities in audit and planning; family resolvers retain forwarding validation.
+
+- [Issue #170 acceptance and PR-readiness report](issue-170-pr-readiness.md) —
+  implementation/criteria matrix, exact validation and owner-dependent gates.

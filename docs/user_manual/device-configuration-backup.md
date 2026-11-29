@@ -6,7 +6,7 @@
 Run from the repository root with Python 3.11+, installed `requirements.txt`, `PYTHONPATH=src` if required, and an authenticated `tsh` profile. The input workbook contains approved device targets; credential material must not be committed. Provide all four required Teleport routing options: `--proxy`, `--cluster`, `--bastion-host`, `--bastion-user` (strings). Linux Teleport key/certificate file paths may be required; supply `--teleport-key-path` and `--teleport-cert-path` (optional paths, default unset). No script here performs configuration apply.
 
 ## Inputs and defaults
-Required positional `excel_path` (Excel filename) and four required Teleport routing strings. Optional paths: `--teleport-key-path`/`--teleport-cert-path` (unset), `--inventory-path` (`data/inventory/inventory.json`), `--backups-dir` (`outputs/backups/configuration`), `--log-root` (`outputs/logs`), `--config` (`orbitflow.toml`). `--timeout` is a floating-point number of seconds, default `60.0` (configuration command timeout).
+Required positional `excel_path` (Excel filename) and four required Teleport routing strings. Optional paths: `--teleport-key-path`/`--teleport-cert-path` (unset), `--inventory-path` (`data/application/orbitflow.db`), `--backups-dir` (`outputs/backups/configuration`), `--log-root` (`outputs/logs`), `--config` (`orbitflow.toml`). `--timeout` is a floating-point number of seconds, default `60.0` (configuration command timeout).
 
 ## Examples
 Linux:
@@ -86,3 +86,63 @@ subject to OS limits. See the [revision audit](../operations/issue-162-processin
 ## Shared run processing (Issue #162)
 
 New applicable run results use direct run-specific SQLite persistence and sanitized stage timing. Existing inputs, arguments, menus and public outputs remain unchanged; explicit historical recovery never recollects. See the [processing/recovery guide](run-processing.md) for storage, retention, timing fields, Linux/Windows checks and limitations.
+
+
+Issue #170 inventory compatibility: new workflow defaults/new console profiles
+select `data/application/orbitflow.db`. Explicit JSON paths and existing profiles
+retain their existing storage behavior. No historical observations are imported;
+only a freshly verified unique vendor/serial can preserve an old device ID.
+See the [shared inventory contract](../operations/api/backend-foundation.md#canonical-inventory-and-historical-compatibility).
+
+
+New shared-spool runs retain their source `r.db` after successful output and register
+central provenance before collection. Configuration and backup sources are protected.
+Existing recovery commands and artifact identities remain unchanged; historical
+unretained manifests keep their prior cleanup semantics. See the
+[retention and selected cleanup contract](../operations/api/backend-foundation.md#universal-cli-retention-protected-exports-and-selected-cleanup-2026-11-15).
+
+
+SQLite-backed backup collections publish verified-device metadata and protected
+file references after durable collection, while captures remain private fsynced
+files. Existing CLI failure workbook output stays enabled; HTTP jobs suppress it.
+See the [HTTP contract](../operations/api/backend-foundation.md#compliance-and-configuration-backup-resources)
+for scoped metadata and separately audited admin-only capture downloads. Generic
+run cleanup cannot delete protected backup sources/captures.
+
+Verified-device capture/write/authorization failures now retain normalized durable
+attempts with capture time, stage, physical identity and run provenance. Scoped
+saved metadata reports latest_attempt; attempt history is separately paginated.
+Successful previous files survive failures/stale replay. Unknown/serial-less CLI
+captures remain usable without fabricated canonical identity. Root ownership is
+registered before networking; explicit audited admin artifact reconciliation and
+download do not enable generic deletion. See the [current API guide](../operations/api/backend-v1.md).
+
+
+## Atlas final revision — protected delivery contract
+
+Protected backup/artifact delivery revalidates the current session, same account
+and current administrator role before every chunk, including before the first
+chunk. Logout, expiry, password/session revocation, demotion or disablement aborts
+the stream without another protected chunk. Checks also guard the final ASGI send
+outside middleware buffering. Report exports share the final-send guard and retain
+current session/operator/device-scope checks. An already started response closes on failure; clients
+must not treat a partial body as a valid download. No-store, sanitized diagnostics,
+mandatory audited access and descriptor cleanup remain enforced.
+
+Backup/artifact delivery is limited to128MiB per file; report exports to256MiB.
+Only owned regular single-link files from the registered root/path are accepted.
+Source reads are bounded by the initial permitted byte count plus one growth
+probe; inode/device/type/link/owner/size/mtime/ctime and path identity are checked
+before and after validation. Growth, replacement, content changes, links or special
+files fail closed. Streaming reads a private validated snapshot, so later source
+modifications cannot alter delivered bytes. Temporary copies are private, bounded,
+automatically closed/unlinked under outputs/runs/artifact_delivery; they are not
+new retained sources or ordinary exportable artifacts. Disk exhaustion fails closed.
+
+Snapshot copying/hashing and artifact reconciliation run outside application writer
+reservations. Authorization/metadata/ownership are rechecked in the short final
+transaction with mandatory audit before delivery/publication. Reconciliation is
+bounded to10000 entries and256MiB total, publishing atomically only after success;
+prior inventory remains intact on failure. Native Windows uses portable path/link/
+descriptor checks and binary reads; POSIX enforces service UID ownership. Native
+Windows filesystem ACL qualification remains an external owner check.

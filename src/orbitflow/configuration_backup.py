@@ -20,7 +20,7 @@ from orbitflow.capabilities.configuration import (
     EmptyConfigurationCapture, ConfigurationCommandRejected,
 )
 from orbitflow.execution import execute_devices, Progress
-from orbitflow.inventory import DeviceInventoryResolver, JsonInventoryStore
+from orbitflow.inventory import DeviceInventoryResolver, open_inventory_store
 from orbitflow.logging import module_logger, sanitize_text
 from orbitflow.targets import REQUIRED_COLUMNS
 from orbitflow.transport import (
@@ -35,6 +35,7 @@ from orbitflow.transport.exceptions import ConnectionRetryExhausted, ConnectionC
 FAILURE_COLUMNS = ('Hostname', 'IP Address', 'Equipment Type', 'Platform',
                    'Failure Stage', 'Failure Reason')
 FAILURE_REASONS = {
+    'authorization': 'Current target permission was denied.',
     'input': 'Required target fields are missing or the management IP is invalid.',
     'connect': 'Device connection could not be established.',
     'inventory': 'Device identity could not be resolved.',
@@ -131,7 +132,11 @@ class BackupWriter:
                 break
         try:
             with stream:
+                import os
+                os.chmod(path,0o600)
                 stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
         except BaseException:
             path.unlink(missing_ok=True)
             raise
@@ -139,9 +144,10 @@ class BackupWriter:
 
 
 @timed('total')
-def run_backup(targets, transport_config, *, inventory_path='data/inventory/inventory.json',
+def run_backup(targets, transport_config, *, inventory_path='data/application/orbitflow.db',
                backups_dir='outputs/backups/configuration', log_root='outputs/logs', output=None, clock=None,
-               execution_config=None, timeout=60.0):
+               execution_config=None, timeout=60.0, export=True,spool_root=None,
+               authorize_target=None,on_spool_created=None,on_attempt=None,on_collection_complete=None,on_projection=None):
     """Consume shared list/Excel targets with bounded, isolated device workers.
 
     Only safe failure metadata returns from workers. Configuration is written while
@@ -163,13 +169,17 @@ def run_backup(targets, transport_config, *, inventory_path='data/inventory/inve
     writer = BackupWriter(backups_dir, (clock or (lambda: datetime.now(timezone.utc)))())
     from orbitflow.terminal_progress import location
     location('Backup folder (capture pending)', clean(str(writer.path)))
-    store = JsonInventoryStore(inventory_path)
+    store = open_inventory_store(inventory_path)
     status = Progress(output if output is not None else sys.stdout)
     completed = failed = 0
     # This private nested processing run needs the shared collision-safe short
     # name on Windows; capture/report paths and the backup run name stay stable.
-    spool = ResultSpool.create(writer.path / '.processing', 'configuration_backup', len(targets),
+    spool = ResultSpool.create(spool_root if spool_root is not None else writer.path / '.processing', 'configuration_backup', len(targets),
                                clean=clean, short_name=True)
+
+    from orbitflow.run_catalog import artifact_root
+    if on_spool_created is not None:on_spool_created(spool.path)
+    artifact_root(spool,'backups',writer.path)
 
     def failure_row(target, context, stage, error=None):
         values = (context.hostname if context else '',
@@ -190,6 +200,7 @@ def run_backup(targets, transport_config, *, inventory_path='data/inventory/inve
                 if not all(isinstance(target.get(field), str) and target[field].strip() for field in REQUIRED_COLUMNS):
                     raise ValueError('Missing required target field')
                 ip_address(target['management_ip'])
+                if authorize_target is not None:authorize_target(target['management_ip'])
                 stage = 'connect'
                 worker_stage(stage)
                 with connect_device(target['management_ip'], DeviceCredentials(target['username'], target['password'], secret=target.get('secret')), transport_config) as session:
@@ -198,6 +209,9 @@ def run_backup(targets, transport_config, *, inventory_path='data/inventory/inve
                     with DeviceCLI(session) as cli:
                         context = DeviceInventoryResolver(store, sanitize_fact=clean).resolve(
                             session, management_ip=target['management_ip'], cli=cli)
+                        if authorize_target is not None:
+                            stage='authorization'
+                            authorize_target(target['management_ip'])
                         stage = 'capture'
                         worker_stage(stage)
                         content = ConfigurationService(timeout=timeout).collect(session, context, cli=cli)
@@ -208,18 +222,28 @@ def run_backup(targets, transport_config, *, inventory_path='data/inventory/inve
                 # credentials, even if a device echoes them into the response.
                 if capture_pattern:
                     content = capture_pattern.sub('[REDACTED]', content)
-                writer.write(clean(context.hostname), context.platform, content)
+                saved=writer.write(clean(context.hostname), context.platform, content)
+                if hasattr(store,'database') and context.vendor.strip() and context.serial_number.strip():
+                    from orbitflow.backend.backup_metadata import backup_capture
+                    return dict(capture=backup_capture(context,saved,datetime.now(timezone.utc)))
                 return None
             except Exception as exc:
-                return failure_row(target, context, stage, exc)
+                row=failure_row(target,context,stage,exc)
+                if context is not None and hasattr(store,'database') and context.vendor.strip() and context.serial_number.strip():
+                    from orbitflow.backend.backup_metadata import backup_attempt
+                    return dict(failure=list(row),attempt=backup_attempt(context,datetime.now(timezone.utc),success=False,stage=stage))
+                return row
 
         def record(outcome):
             nonlocal completed, failed
             completed += 1
             row = (failure_row(targets[outcome.position - 1], None, 'worker')
-                   if outcome.error_category else outcome.value)
-            spool.append(outcome, payload=dict(failure=list(row) if row else None),
+                   if outcome.error_category else outcome.value.get('failure') if isinstance(outcome.value,dict) else outcome.value)
+            payload=dict(failure=list(row) if row else None)
+            if isinstance(outcome.value,dict):payload.update(outcome.value)
+            spool.append(outcome, payload=payload,
                          target=clean(targets[outcome.position - 1].get('management_ip', '')), failed=bool(row))
+            if on_attempt is not None:on_attempt(outcome.position,targets[outcome.position-1]['management_ip'],payload)
             category = row[4] + '_failed' if row else ''
             if row:
                 category = {
@@ -241,7 +265,11 @@ def run_backup(targets, transport_config, *, inventory_path='data/inventory/inve
 
         with spool.collection():
             execute_devices(targets, capture, config=execution_config, on_outcome=record)
-        recover_failed_devices(spool.path, writer.path / 'failed_devices.xlsx')
+        if on_collection_complete is not None:on_collection_complete()
+        if hasattr(store,'database'):
+            from orbitflow.backend.backup_metadata import replay_backup_run
+            replay_backup_run(spool,store.database,root=backups_dir,on_projection=on_projection)
+        if export:recover_failed_devices(spool.path, writer.path / 'failed_devices.xlsx')
         logger.info('Configuration backup completed')
     status(f'Devices: {completed}; saved: {completed - failed}; failed: {failed}; folder: {clean(str(writer.path))}')
     return writer.path
@@ -255,7 +283,7 @@ def recover_failed_devices(run_path, output):
     .processing folder. output is the exact destination XLSX path. Atomic replace
     preserves an existing report on export failure; complete outcomes are required.
     """
-    spool = ResultSpool(run_path)
+    spool = run_path if isinstance(run_path,ResultSpool) else ResultSpool(run_path)
     if spool.manifest.get('task') != 'configuration_backup':
         raise ValueError('Wrong backup result task')
     output = Path(output)

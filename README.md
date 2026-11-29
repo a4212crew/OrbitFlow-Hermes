@@ -252,7 +252,7 @@ One workbook is written at the end under
 `outputs/reports/interface_vlan/device_interface_vlan_report_<UTC timestamp>.xlsx`, with `Interfaces`,
 `VLAN_Database`, and `Run_Errors` sheets. Use `--reports-dir`, `--inventory-path`,
 `--spool-root`, and `--log-root` to override locations. The inventory default is
-`data/inventory/inventory.json`. The command's recoverable run spools use
+`data/application/orbitflow.db`. The command's recoverable run spools use
 `outputs/runs/interface_vlan_report/<run-id>/`, independently of the reports directory.
 For programmatic `run_report()` calls, omitting `spool_root` or passing `None`
 uses `<reports_dir>/runs/<run-id>/` to keep spools local to the caller's report directory.
@@ -369,7 +369,7 @@ Configured BDI, pseudowire and service-only interface rows remain visible.
 Structured observed/evidence JSON and oversized display fields remain in `Details`,
 split into numbered fragments without truncation. Reports default
 to `outputs/reports/vlan_compliance/`, recoverable JSONL runs to
-`outputs/runs/vlan_compliance/`, inventory to `data/inventory/inventory.json`, and
+`outputs/runs/vlan_compliance/`, inventory to `data/application/orbitflow.db`, and
 module logs to `outputs/logs/compliance/YYYY-MM-DD/vlan_compliance.log`.
 `--reports-dir`, `--spool-root`, `--inventory-path`, `--log-root` and `--config`
 override those settings. Shared execution settings control device concurrency and
@@ -556,7 +556,7 @@ commands, including optional `--teleport-key-path`, `--teleport-cert-path`, and
 `--config`. The optional case-insensitive `Secret` Excel column supplies an
 enable credential. Defaults are:
 
-- Canonical latest-known inventory: `data/inventory/inventory.json`.
+- Canonical latest-known inventory: `data/application/orbitflow.db`.
 - Unique UTC timestamp plus UUID workbook: `outputs/reports/inventory/inventory_<timestamp>_<id>.xlsx`.
 - Recoverable run data: `outputs/runs/inventory_refresh/<run-id>/`.
 - Shared module logs: `outputs/logs/<module>/YYYY-MM-DD/`; inventory diagnostics use `outputs/logs/inventory/YYYY-MM-DD/inventory_refresh.log`.
@@ -580,7 +580,7 @@ from orbitflow.inventory_refresh import refresh_inventory_from_excel
 report_path = refresh_inventory_from_excel(
     "devices.xlsx",
     transport_config,
-    inventory_path="data/inventory/inventory.json",
+    inventory_path="data/application/orbitflow.db",
     export_path="outputs/reports/inventory/manual_export.xlsx",
     spool_root="outputs/runs/inventory_refresh",
     log_root="outputs/logs",
@@ -683,7 +683,7 @@ Run `python scripts/device_configuration_backup.py devices.xlsx --proxy <proxy> 
 
 The read-only workflow uses shared bounded device execution and one session/CLI per device. Cisco IOS/IOS-XE/IOS-XR and EdgeSwitch use `show running-config`; Huawei VRP uses `display current-configuration`, with existing platform paging setup. Each run creates one unique UTC-dated folder under `outputs/backups/configuration/` (override with `--backups-dir`). Successful captures are directly inside it as `<hostname>-<platform>.txt`, using resolved platform identifiers such as `cisco_xe`. Windows-invalid characters are replaced, and collisions receive numeric suffixes, including names differing only by case. Failed targets report their input position and failure stage while peers continue.
 
-Backup inventory defaults to `data/inventory/inventory.json` (`--inventory-path`);
+Backup inventory defaults to `data/application/orbitflow.db` (`--inventory-path`);
 logs default to `outputs/logs/` (`--log-root`). Legacy files remain untouched.
 
 Backups contain sensitive configuration. Exact supplied login passwords and enable secrets are replaced with `[REDACTED]` in captures; other configuration content is preserved. Default output is Git-ignored; each run also includes a local ignore file for custom output roots. Store these files with operator-managed access controls and retention; never force-add them to Git. Logs and execution outcomes contain only status metadata, and configuration is never placed in result spools. Transport echo/final prompts are removed and terminal line endings normalized; configuration text, indentation, and blank lines are retained. No live backup validation has been performed.
@@ -891,3 +891,30 @@ Explicit offline recovery uses the selected historical evidence without connecti
 See the [fresh-collection audit and validation instructions](docs/operations/issue-162-processing-audit.md#fresh-collection-contract-revision-2026-10-31).
 
 Run evidence and offline recovery: [SQLite processing and timing](docs/user_manual/run-processing.md).
+
+## Backend API v1 — Issue #170
+
+The integrated backend API v1 is implemented in this Issue170 worktree; final
+frozen-source acceptance results are recorded in the linked report. It provides
+canonical verified SQLite inventory and scoped P1–P5 observation projection;
+MAC/compliance/backup history, durable jobs/SSE/idempotency/cancellation; audited
+accounts/groups/workbook authority; retained runs/replay/exports/selected cleanup;
+existing protected v2/predefined/manual and signed v1 workflows; producer-owned
+protected artifacts; resource admission/readiness, safe diagnostics and coordinated
+private backup/restore. Existing CLI/Excel/vendor contracts remain supported.
+
+The eight temporary-directory-blocked tests now execute in a verified dedicated
+non-Git temporary root without changing guards. All94 independently mocked
+orchestration unit tests pass; the operational controller and real Git/GitHub/
+Codex lifecycle were not launched. Final full/scale source fingerprints, exact
+counts, API/security and documentation evidence are in the acceptance report.
+
+Owner first installation, native Windows/ACL, Linux service/TLS/proxy/certificates,
+Teleport/lab and a real coordinated DR drill remain external and unclaimed.
+Review readiness is distinct from owner release/merge approval. No commits, pushes,
+PR creation, dependency installations or live-device operations were performed.
+
+Start with the [independent API client guide](docs/operations/api/backend-v1.md),
+[OpenAPI](docs/operations/api/openapi-foundation.json),
+[operator administration](docs/user_manual/backend-administration.md) and
+[acceptance/PR-readiness report](docs/architecture/issue-170-pr-readiness.md).

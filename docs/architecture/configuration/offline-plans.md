@@ -123,3 +123,16 @@ a 16 MiB byte ceiling before decoding. It protects prevalidation without changin
 canonical JSON, signed authority, approval or the public CLI/API signatures.
 Large operational observation processing belongs to the shared indexed v2
 working set; it does not relax this v1 contract.
+
+
+## Issue #170 HTTP adapter increment
+
+The [protected HTTP adapter](../../operations/api/backend-foundation.md#signed-legacy-v1-planning-and-approval)
+creates v1 plans from canonical saved SQLite contexts and exposes admin/CSRF signed
+decisions/history/verification. Existing public ApprovalStore calls remain valid;
+optional `decide(...,operation_id=None)` binds a transactional idempotency receipt
+into the signed record when supplied. `history(plan)` and `validate()` authenticate
+existing signed history read-only; neither initializes missing state. HTTP actor
+identity comes from the authenticated account; caller labels cannot impersonate it.
+V1 stays fixed dry-run/non-executable, distinct from v2 review and confirmed apply.
+Whole-authority replacement/rollback by an OS administrator is not prevented.

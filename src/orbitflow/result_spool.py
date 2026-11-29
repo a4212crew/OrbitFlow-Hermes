@@ -428,7 +428,8 @@ class ResultSpool:
             run_id = current_run.get() or new_run_id()
             path = root / run_id
             path.mkdir()
-        manifest = dict(schema_version=1, run_id=run_id, task=task,
+        from orbitflow.run_catalog import APP_TASKS
+        manifest = dict(schema_version=1, run_id=run_id, task=task, retain=True,cataloged=task in APP_TASKS,
                         target_count=target_count, completed_count=0, failed_count=0,
                         status='created', storage='sqlite', record_limit_bytes=MAX_RECORD_BYTES, collection_complete=False, created_at=_now(), updated_at=_now())
         (path / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
@@ -441,7 +442,24 @@ class ResultSpool:
             db.execute('CREATE INDEX event_targets ON events(target, position)')
             db.execute('INSERT INTO metadata VALUES (?, ?)', ('manifest', json.dumps(manifest)))
             db.commit()
-        return cls(path, clean=clean)
+        spool=cls(path,clean=clean)
+        from orbitflow.run_catalog import register_created
+        register_created(spool)
+        return spool
+
+    @contextmanager
+    def lease(self):
+        """Nonwaiting OS lease, reentrant only for this instance's owning thread."""
+        owner=getattr(self,'_lease_owner',None)
+        if owner==get_ident():
+            yield
+            return
+        if owner is not None:
+            raise RuntimeError('Run lease belongs to another thread')
+        with _lease(self.path):
+            self._lease_owner=get_ident()
+            try:yield
+            finally:self._lease_owner=None
 
     def _load_manifest(self):
         manifest = json.loads((self.path / 'manifest.json').read_text(encoding='utf-8'))
@@ -487,6 +505,8 @@ class ResultSpool:
             stream.flush()
             os.fsync(stream.fileno())
         _permission_retry(lambda: temporary.replace(self.path / 'manifest.json'))
+        from orbitflow.run_catalog import state_changed
+        state_changed(self)
 
     def bind(self, metadata):
         """Persist sanitized request provenance once, before collection starts.
@@ -494,7 +514,7 @@ class ResultSpool:
         Binding is caller-owned JSON metadata, not authentication. Legacy runs
         lack it; recovery must never infer a historical source association.
         """
-        with _lease(self.path):
+        with self.lease():
             self.manifest = self._load_manifest()
             if self.manifest['status'] != 'created' or 'binding' in self.manifest:
                 raise ValueError('Run binding must precede collection and cannot be replaced')
@@ -574,7 +594,7 @@ class ResultSpool:
 
     @contextmanager
     def _collection(self):
-        with _lease(self.path):
+        with self.lease():
             self.manifest = self._load_manifest()
             if self.manifest['status'] != 'created':
                 raise ValueError('Collection cannot be repeated')
@@ -684,7 +704,7 @@ class ResultSpool:
             with self._indexed() as index:
                 yield index
         else:
-            with _lease(self.path):
+            with self.lease():
                 self.manifest = self._load_manifest()
                 if self.manifest.get('cleanup_started'):
                     raise ValueError('Output already consumed; retained run permits cleanup only')
@@ -839,7 +859,7 @@ class ResultSpool:
             return result
 
     def _consume(self, consumer, *, cleanup=True, allow_partial=False):
-        with _lease(self.path):
+        with self.lease():
             # Reload under the lease to prevent stale objects replaying lifecycle state.
             self.manifest = self._load_manifest()
             if self.manifest.get('cleanup_started'):
@@ -866,45 +886,64 @@ class ResultSpool:
             except BaseException as exc:
                 self._failed_state('output_failed', exc)
                 raise
-        if cleanup and complete:
+        if cleanup and complete and not self.manifest.get('retain',False):
             self.remove()
         return result
 
-    def remove(self, *, before=None):
+    def cleanup_snapshot(self):
+        """Validate deletion contents and fingerprint them without deleting files."""
+        import hashlib
+        with self.lease():
+            manifest=self._load_manifest()
+            files,scratch=self._cleanup_contents()
+            facts=[(str(item.relative_to(self.path)),item.stat().st_dev,item.stat().st_ino,item.stat().st_size,item.stat().st_mtime_ns)
+                   for item in [*files,*(child for _,children in scratch for child in children)]]
+            digest=hashlib.sha256(json.dumps([manifest,sorted(facts)],sort_keys=True).encode()).hexdigest()
+            return {'fingerprint':digest,'manifest':manifest}
+
+    def remove(self, *, before=None,validate=None):
         """Delete only recognized run files, never links or unknown subdirectories."""
         try:
-            return self._remove(before=before)
+            return self._remove(before=before,validate=validate)
         except PermissionError:
             # Do not expose exception text (which may contain sensitive paths).
             logger.warning('Spool cleanup deferred after bounded permission retries; '
                            'retained run requires later cleanup. Successful output remains valid.')
             return False
 
-    def _remove(self, *, before=None):
+    def _cleanup_contents(self):
+        allowed = {'manifest.json','manifest.tmp','results.jsonl','snapshot.jsonl','snapshot.tmp','r.db','r.db-journal','results.sqlite','results.sqlite-journal','.lock'}
+        files,scratch=[],[]
+        for path in self.path.iterdir():
+            if path.is_symlink() or path.resolve().parent!=self.path:
+                raise ValueError('Refusing cleanup of linked spool contents')
+            if path.is_dir() and path.name.startswith('read-'):
+                children=list(path.iterdir())
+                if any(child.name not in {'order.sqlite','order.sqlite-journal'} or child.is_symlink() or not child.is_file() or child.resolve().parent!=path for child in children):
+                    raise ValueError('Refusing cleanup of unexpected reader scratch')
+                scratch.append((path,children))
+            elif path.name in allowed and path.is_file():
+                files.append(path)
+            else:
+                raise ValueError('Refusing cleanup of unexpected spool contents')
+        return files,scratch
+
+    def _remove(self, *, before=None,validate=None):
         if self.path.is_symlink() or self.path.resolve() != self.path:
             raise ValueError('Spool path must not traverse links')
-        allowed = {'manifest.json', 'manifest.tmp', 'results.jsonl', 'snapshot.jsonl', 'snapshot.tmp', 'r.db', 'r.db-journal', 'results.sqlite', 'results.sqlite-journal', '.lock'}
-        with _lease(self.path):
+        with self.lease():
             manifest = json.loads((self.path / 'manifest.json').read_text(encoding='utf-8'))
+            from orbitflow.run_catalog import removal_operation
+            operation=removal_operation(self.path,cataloged=bool(manifest.get('cataloged')))
+            if operation is not None:
+                manifest['cleanup_operation_id']=operation
             if before is not None and datetime.fromisoformat(manifest['updated_at']) >= before:
                 return False
             if before is None and manifest['status'] != 'consumed':
                 raise ValueError('Only consumed runs permit normal cleanup')
-            files, scratch = [], []
-            for path in self.path.iterdir():
-                if path.is_symlink() or path.resolve().parent != self.path:
-                    raise ValueError('Refusing cleanup of linked spool contents')
-                if path.is_dir() and path.name.startswith('read-'):
-                    children = list(path.iterdir())
-                    if any(child.name not in {'order.sqlite', 'order.sqlite-journal'}
-                           or child.is_symlink() or not child.is_file()
-                           or child.resolve().parent != path for child in children):
-                        raise ValueError('Refusing cleanup of unexpected reader scratch')
-                    scratch.append((path, children))
-                elif path.name in allowed and path.is_file():
-                    files.append(path)
-                else:
-                    raise ValueError('Refusing cleanup of unexpected spool contents')
+            files,scratch=self._cleanup_contents()
+            if validate is not None:
+                validate(self,manifest)
             # Validate everything before deleting anything. No recursive deletion.
             self.manifest = manifest
             self.manifest['cleanup_started'] = True
@@ -934,7 +973,8 @@ class ResultSpool:
 def cleanup_stale_runs(root, *, before):
     """Explicit retention cutoff; skip leased, malformed and unrelated directories.
 
-    Age alone never authorizes deleting an active run. OS leases also protect
+    Cataloged runs require the audited selected-cleanup service; this legacy cutoff
+    helper skips them. Age alone never authorizes deleting an active run. OS leases also protect
     collection and consumption by other processes. Retained runs are otherwise
     removed only when an operator supplies this UTC cutoff.
     """

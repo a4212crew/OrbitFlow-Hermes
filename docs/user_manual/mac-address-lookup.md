@@ -267,3 +267,29 @@ never reconnects, including after export failure. See the
 [revision audit and tests](../operations/issue-162-processing-audit.md#fresh-collection-contract-revision-2026-10-31).
 
 Shared internal run storage, timing and recovery: [processing guide](run-processing.md). Existing workflow arguments and public outputs remain unchanged.
+
+
+Issue #170: new full/exact-MAC collections using application SQLite also publish
+saved MAC observations before Excel export. Duplicates and original normalized
+attachment/domain/type information remain preserved; failed MAC capture retains
+previous facts, while an authoritative empty clears only covered scope. Source
+runs remain retained for offline replay. VLAN-filtered runs now publish separate proof-based mapped views; unknown
+relationships retain previous facts instead of implying an empty match. Direct Python collect_device retains its five
+row groups by default. See the [saved MAC contract](../operations/api/backend-foundation.md#saved-mac-observations-partial-extended-resources)
+for scoped HTTP reads, source totals, replay, supported limitations and pending
+owner live validation. Existing console actions/credentials/selection remain.
+
+
+Issue #170 continuation adds authenticated MAC HTTP collection jobs using the
+existing worker (no automatic Excel), strict VLAN/MAC validation, duplicate-safe
+mapped VLAN views and incomplete-scope preservation. See the
+[MAC job/view contract](../operations/api/backend-foundation.md#validated-vlan-mac-views-and-mac-collection-jobs)
+for the full request/response/error/replay contract. Existing CLI/console actions
+remain integrated; no new device command or operator menu action is introduced.
+
+
+New shared-spool runs retain their source `r.db` after successful output and register
+central provenance before collection. Configuration and backup sources are protected.
+Existing recovery commands and artifact identities remain unchanged; historical
+unretained manifests keep their prior cleanup semantics. See the
+[retention and selected cleanup contract](../operations/api/backend-foundation.md#universal-cli-retention-protected-exports-and-selected-cleanup-2026-11-15).

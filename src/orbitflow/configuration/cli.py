@@ -5,8 +5,9 @@ import argparse
 from datetime import datetime
 from pathlib import Path
 import sqlite3
+from sqlalchemy.exc import SQLAlchemyError
 
-from orbitflow.inventory.store import JsonInventoryStore
+from orbitflow.inventory import open_inventory_store
 from .approvals import ApprovalStore
 from .plans import PlanError, create_plan, decode, load_plan, save_plan
 
@@ -17,7 +18,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     create = sub.add_parser("create")
     create.add_argument("request", type=Path)
-    create.add_argument("--inventory", type=Path, default=Path("data/inventory/inventory.json"))
+    create.add_argument("--inventory", type=Path, default=Path("data/application/orbitflow.db"))
     create.add_argument("--output", type=Path)
     for command in ("validate", "preview", "approve", "reject", "expire", "verify-approval"):
         child = sub.add_parser(command)
@@ -34,7 +35,7 @@ def main(argv=None):
         if args.command == "create":
             from .plans import _read_input
             request = _read_input(args.request)
-            plan = create_plan(request, JsonInventoryStore(args.inventory).contexts())
+            plan = create_plan(request, open_inventory_store(args.inventory, writable=False).contexts())
             output = args.output or Path("outputs/runs/configuration") / plan.to_dict()["change_id"] / "plan.json"
             save_plan(plan, output)
             print("Created plan " + plan.digest)
@@ -59,7 +60,7 @@ def main(argv=None):
     except PlanError as exc:
         print("Configuration plan refused: " + str(exc))
         return 2
-    except (OSError, ValueError, TypeError, KeyError, sqlite3.Error):
+    except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, SQLAlchemyError):
         print("Configuration plan refused: invalid input or unavailable local storage")
         return 2
     return 0

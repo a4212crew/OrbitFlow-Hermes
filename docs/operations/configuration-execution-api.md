@@ -99,7 +99,7 @@ export_results(spool.path, spool.path / 'api-execution-results.xlsx')
 ```
 
 `confirm(reference, *, summary_digest, apply=False, credentials=None,
-transport_config=None, inventory_path='data/inventory/inventory.json',
+transport_config=None, inventory_path='data/application/orbitflow.db',
 run_root='outputs/runs/configuration_execution',
 backups_dir=None, progress=None) -> ResultSpool` consumes the reference
 transactionally before connection. `apply is True` is mandatory. No actor label is
@@ -550,3 +550,23 @@ See the [source/test audit](issue-162-processing-audit.md#fresh-collection-contr
 See [run processing and stage timing](../user_manual/run-processing.md) for direct SQLite lifecycle, historical evidence correlation and unchanged authorization/replay safeguards.
 
 Execution XLSX export now stages/fsyncs a complete workbook and publishes without overwriting a destination. A save failure leaves the destination unpublished; offline retry does not reconnect. Rendering/publication and cleanup are timed through the existing module logs.
+
+## Backend protected operation adapter (Issue #170 continuation)
+
+The backend reuses this executor; it does not render another command engine.
+`ExecutionService.inspect(reference, *, summary_digest)` reads an existing bound
+summary/state without confirming work. `confirm` additionally accepts optional
+`authorize_target(address)` and `on_started(path)` callbacks. Defaults None
+preserve CLI behavior. Authorization runs before connection/new approved commands;
+started runs after durable local authority run-path recording and before device
+work. A callback failure prevents the next action and retains existing Unknown/
+partial-save/cleanup policy. The backend uses started to commit source registration,
+protected dependency and audit before any connection. No callback can authorize
+unsafe retry of a consumed confirmation.
+
+The [backend operation contract](api/backend-foundation.md#protected-predefined-preparation-and-durable-execution-operations)
+describes admin/CSRF preparation, explicit summary-bound queue confirmation,
+creator binding, outcomes, state events, cancellation and no-replay recovery.
+Backend operations do not replace literal Manual Configuration or v1 signed
+approval authority. Only synthetic backend integration is verified here; owner
+live/deployment acceptance remains pending.

@@ -245,3 +245,31 @@ def test_v1_file_reads_bounded_before_decode(tmp_path, monkeypatch):
     with pytest.raises(PlanError, match='input size'):
         load_plan(path)
     assert main(['create', str(path), '--inventory', str(tmp_path / 'inventory.json')]) == 2
+
+
+def test_canonical_inventory_preserves_historical_approved_plan_identity(tmp_path, context, request_data):
+    from orbitflow.inventory import open_inventory_store
+    legacy = JsonInventoryStore(tmp_path/'data/inventory/inventory.json', id_factory=lambda:'switch-1')
+    old,_ = legacy.reconcile(context)
+    plan = create_plan(request_data, [old])
+    path = tmp_path/'plan.json'
+    save_plan(plan,path)
+    authority = ApprovalStore(tmp_path/'authority')
+    authority.decide(plan,'approved','operator',now=NOW,expires_at=NOW+timedelta(hours=1))
+    canonical = open_inventory_store(tmp_path/'data/application/orbitflow.db')
+    assert canonical.contexts()==()
+    fresh,_ = canonical.reconcile(replace(old,last_collection_attempt=NOW+timedelta(minutes=1),
+                                          last_successful_collection=NOW+timedelta(minutes=1)))
+    assert fresh.device_id==old.device_id=='switch-1'
+    assert load_plan(path)==plan
+    authority.verify(load_plan(path),now=NOW+timedelta(minutes=2))
+
+
+def test_offline_cli_refuses_corrupt_sqlite_without_raw_diagnostics(tmp_path, request_data, capsys):
+    request = tmp_path/'request.json'
+    request.write_text(canonical(request_data))
+    inventory = tmp_path/'inventory.db'
+    inventory.write_bytes(b'corrupt fixture-token-not-for-output')
+    assert main(['create',str(request),'--inventory',str(inventory)])==2
+    assert 'fixture-token-not-for-output' not in capsys.readouterr().out
+    assert inventory.read_bytes()==b'corrupt fixture-token-not-for-output'

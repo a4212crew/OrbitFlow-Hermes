@@ -81,7 +81,8 @@ def test_retry_and_cleanup_do_not_recollect(tmp_path):
     assert 'private exception text' not in (spool.path / 'manifest.json').read_text()
     assert 'secret' not in (spool.path / 'results.jsonl').read_text()
     assert reopened.consume(lambda run: sum(1 for _ in run.records())) == 2
-    assert not spool.path.exists()
+    assert spool.path.exists()
+    assert reopened.manifest["retain"] is True
 
 
 def test_interruption_partial_retry_and_stale_cleanup(tmp_path):
@@ -183,6 +184,8 @@ def test_retry_cleans_abandoned_reader_index(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     reopened = ResultSpool(spool.path.name)
     assert reopened.consume(lambda run: len(list(run.records()))) == 1
+    assert spool.path.exists()
+    assert reopened.remove()
     assert not spool.path.exists()
 
 
@@ -196,6 +199,8 @@ def test_completed_cleanup_permission_retry_and_retention(tmp_path, monkeypatch,
     with spool.collection():
         spool.append(DeviceOutcome(1, {'value': 'safe'}))
     target = spool.path if entry == 'run' else spool.path / entry
+    spool.manifest['retain']=False  # Preserve explicit legacy cleanup regression.
+    spool._state(spool.manifest['status'])
     original = getattr(Path, operation)
     attempts = []
     sleeps = []
@@ -246,6 +251,8 @@ def test_cleanup_permission_retention_preserves_unknown_contents_checks(tmp_path
     spool = ResultSpool.create(tmp_path, 'synthetic', 0)
     with spool.collection():
         pass
+    spool.manifest['retain']=False  # Preserve explicit legacy cleanup regression.
+    spool._state(spool.manifest['status'])
     original = Path.rmdir
     def deny(path):
         if path == spool.path:

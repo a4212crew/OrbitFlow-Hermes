@@ -70,7 +70,7 @@ def export_compliance_spool(spool_path, path, *, cleanup=True, allow_partial=Fal
     Complete sanitized cells over 30,000 characters are split in Details by
     input position, finding index, original column name and ordered Part.
     """
-    spool = ResultSpool(spool_path)
+    spool = spool_path if isinstance(spool_path, ResultSpool) else ResultSpool(spool_path)
     if spool.manifest["task"] != "vlan_compliance":
         raise ValueError("Not a VLAN compliance spool")
 

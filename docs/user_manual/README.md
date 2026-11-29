@@ -72,3 +72,5 @@ For the configuration-v2 module, ensure the package is installed or `src` is in 
 - [Manual Configuration API](../operations/manual-configuration-api.md): public Python interface.
 
 - [Run processing, SQLite recovery and stage timing](run-processing.md)
+
+- [Backend administration (Issue #170; implemented in unmerged PR #171)](backend-administration.md)

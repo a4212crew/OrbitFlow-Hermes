@@ -1,5 +1,6 @@
 """Bounded per-device scheduling; workers own and clean up their device resources."""
 from orbitflow.run_timing import timed
+from orbitflow.cancellation import requested as cancellation_requested, ExecutionCancelled
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from contextvars import copy_context
 from dataclasses import dataclass
@@ -77,7 +78,10 @@ def _execute_devices(targets, worker, *, config=None, on_outcome=None):
         token = connection_pacer.set(pacer)
         retry_token = connection_retry_delay.set(config.connection_retry_delay)
         try:
+            if cancellation_requested():return None
             return DeviceOutcome(position, timed_worker(target))
+        except ExecutionCancelled:
+            return None
         except Exception as exc:
             return DeviceOutcome(position, error_category=type(exc).__name__)
         finally:
@@ -89,6 +93,7 @@ def _execute_devices(targets, worker, *, config=None, on_outcome=None):
 
     outcomes = []
     def deliver(outcome):
+        if outcome is None:return
         if on_outcome is None:
             outcomes.append(outcome)
         else:
@@ -99,13 +104,16 @@ def _execute_devices(targets, worker, *, config=None, on_outcome=None):
     indexed = iter(enumerate(targets, 1))
     if config.max_concurrent_devices == 1:
         for position, target in indexed:
+            if cancellation_requested():raise ExecutionCancelled()
             deliver(copy_context().run(invoke, position, target))
+        if cancellation_requested():raise ExecutionCancelled()
         return outcomes
     with ThreadPoolExecutor(max_workers=config.max_concurrent_devices,
                             thread_name_prefix="orbitflow-device") as executor:
         pending = set()
         def refill():
             while len(pending) < config.max_concurrent_devices:
+                if cancellation_requested():break
                 try:
                     position, target = next(indexed)
                 except StopIteration:
@@ -119,6 +127,7 @@ def _execute_devices(targets, worker, *, config=None, on_outcome=None):
             completed.clear()
             del future
             refill()
+    if cancellation_requested():raise ExecutionCancelled()
     return sorted(outcomes, key=lambda outcome: outcome.position)
 
 

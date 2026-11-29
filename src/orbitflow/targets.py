@@ -9,11 +9,13 @@ OPTIONAL_COLUMNS = ("secret",)
 
 
 @timed('excel_input_validation')
-def load_targets(path: str | Path, *, isolate_invalid: bool = False) -> list[dict[str, str]]:
+def load_targets(path: str | Path, *, isolate_invalid: bool = False, allow_empty: bool = False) -> list[dict[str, str]]:
     """Load required fields and optional secret, ignoring unknown columns.
 
     By default incomplete rows raise, preserving inventory validation behavior.
     Batch consumers may retain them for per-row error recording instead.
+    allow_empty permits a valid header-only workbook for target administration;
+    collection callers retain the default rejection of an empty selection.
     """
     workbook = load_workbook(path, read_only=True, data_only=True)
     try:
@@ -48,7 +50,7 @@ def load_targets(path: str | Path, *, isolate_invalid: bool = False) -> list[dic
             if not all(values[name] for name in REQUIRED_COLUMNS) and not isolate_invalid:
                 raise ValueError(f"Excel row {row_number} has an empty required field")
             targets.append(values)
-        if not targets:
+        if not targets and not allow_empty:
             raise ValueError("Excel input contains no device rows")
         return targets
     finally:

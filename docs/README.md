@@ -1,14 +1,26 @@
 # OrbitFlow-Evo Documentation Index
 
-## Approved backend-only API architecture (2026-11-14; NOT YET IMPLEMENTED)
+## Backend API v1 — implemented in Issue #170 / unmerged draft PR #171
 
-- [Master backend architecture and persistent-state contract](architecture/backend-api-architecture.md) — approved target: FastAPI, SQLite latest-known state, permanently retained per-run SQLite, safe projection, backend-only boundary.
-- [Backend implementation and coordination plan](architecture/backend-implementation-plan.md) — approved Phases 1–8 and Deliveries 1/2 in **one Codex development Issue, one branch and one final implementation PR**; milestones are internal only.
-- [Backend development tracker](architecture/backend-development-tracker.md) — authoritative current implementation Issue/PR, phase acceptance and exact next operator action; no feature implemented by this plan.
-- [API logging and safe exception/audit contract](architecture/api-logging-contract.md) — request, exception, job, identity and audit correlation; no unsafe raw diagnostics.
-- [External GUI developer API consumer guide](operations/api/README.md) — proposed endpoint inventory, usage principles and clearly *illustrative* scenario responses. Routes are not yet implemented or integration-ready.
+The integrated Deliveries1/2, Phases1–8 and Milestones A–F are implemented on
+`codex/issue-170`; this is PR functionality, not a statement that it has merged
+into `main` or passed owner production qualification. The latest revision's actual
+automated acceptance and pending owner checks are recorded in the reports below.
+The GUI remains a separate project.
 
-**Status distinction:** This section documents an approved future architecture, not current executable HTTP APIs. Read [CURRENT_STATE](CURRENT_STATE.md) and source/tests for current behavior. The GUI is developed in a **separate** project.
+- [API v1 consumer guide](operations/api/backend-v1.md) — implemented HTTP workflows, roles, errors, recovery and limits.
+- [OpenAPI v1](operations/api/openapi-foundation.json) — exact implemented route/model/security contract.
+- [Backend administration](user_manual/backend-administration.md) — explicit schema/bootstrap, service and recovery procedures.
+- [Detailed API and operator reference](operations/api/backend-foundation.md) — current contracts plus clearly labelled historical increments.
+- [Acceptance and PR-readiness report](architecture/issue-170-pr-readiness.md) — complete A–F matrix, actual tests and external owner gates.
+- [Independent review](architecture/issue-170-independent-review.md) and [cumulative reviewed-file checklist](architecture/issue-170-reviewed-files.md).
+- [Master backend architecture](architecture/backend-api-architecture.md) and [implementation plan](architecture/backend-implementation-plan.md) — approved requirements for the one integrated program.
+- [Development tracker](architecture/backend-development-tracker.md) — latest exact state/evidence and continuation or handover action.
+- [Logging and audit contract](architecture/api-logging-contract.md) — sanitized correlated diagnostics and mandatory mutation audit.
+
+Clean installation, native Windows/ACL qualification, real systemd/TLS/proxy,
+Teleport/lab and coordinated DR validation remain owner-dependent. Automated
+regressions do not certify these environments or production readiness.
 
 - [Confirmed Catalyst/EdgeSwitch execution](user_manual/configuration-execution.md): CLI, recovery and owner lab-validated C3750X/EdgeSwitch ordered template stages; C3850 and Linux validation remain pending.
 - [Execution and standalone APIs](operations/configuration-execution-api.md): prepare/confirm, collectors/parsers, verification and save.

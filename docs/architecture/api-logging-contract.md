@@ -1,6 +1,6 @@
 # Approved API logging, exception diagnostics and audit contract
 
-**Status:** Approved **target**; no FastAPI middleware or new HTTP endpoints are yet implemented.  
+**Status:** Approved **target**; Issue #170 now contains an unreleased access/exception/login logging foundation. The full job/projection/security/availability contract remains incomplete; see the [tracker](backend-development-tracker.md).
 **Parent:** [backend architecture](backend-api-architecture.md). **External developer:** [API contract](../operations/api/README.md).
 
 ## Existing implementation baseline
@@ -14,7 +14,7 @@ The target directories are, beneath the **configured root**:
 - `jobs/YYYY-MM-DD/jobs.log` — queue/execution/outcome/recovery/projection lifecycle.
 - Existing transport/inventory/reporting/configuration/compliance module paths remain intact.
 
-These proposed filenames are not presently created. Multiple API worker processes must not concurrently write into an unsafe shared rotating handler; initial single managed worker/scheduler or a safe cross-process logging mechanism is required.
+The unreleased Issue #170 foundation creates `api/access.log`, `api/exceptions.log` and `security/authentication.log` in the dated directories above; `jobs/jobs.log` now contains exclusive-worker lifecycle/outcome/projection/terminal/recovery diagnostics; the owning job adapters include safe correlated exception diagnostics. Multiple API worker processes must not concurrently write into an unsafe shared rotating handler; initial single managed worker/scheduler or a safe cross-process logging mechanism is required.
 
 ## Structured access outcome
 
@@ -75,3 +75,25 @@ Operational log retention is independent of protected run/evidence retention and
 Tests must cover exactly one access outcome for every response class; correlation header/error matching; per-job versus per-request outcomes; concurrent requests and log isolation; safe filtering of credentials, malformed URLs, malicious headers and exception cause chains; rotation/UTC path; handler cleanup; logger write failures; failed audit transaction blocking protected writes; cross-platform path semantics where relevant; and consistent status/error codes with OpenAPI examples.
 
 Each implemented API reference must state method, permission, side effects, expected logs, error codes, response examples and how an operator searches a request/job/run/exception ID. Avoid invented source line numbers and unsupported runtime examples.
+
+
+## Implemented iteration-1 revision failure semantics
+
+The foundation now emits request-start before dispatch and completion after it.
+Pre-dispatch access sink failure returns 503 without calling the route. Completion
+sink failure preserves the route response and its cookies, adding
+`X-Logging-Status: degraded`; secondary audit records a fixed category and request
+ID when possible. Authentication file logging cannot turn committed session changes
+into an apparent HTTP failure. Required protected mutation audit still fails the
+mutation transaction. Simultaneous SQLite/file diagnostic failure cannot guarantee
+an independent completion record; operator storage recovery remains necessary.
+
+Issue170 final closure: handled API failures now use the shared safe exception
+formatter with request/exception/error-code/route/workflow correlation. Predefined,
+manual and observation execution use output-neutral job lifecycle/causal diagnostics;
+required audit stays in its owning transaction. Admission/body deadlines preserve
+access outcomes; file download errors retain safe correlation and descriptor cleanup.
+No raw request body/query/header/exception message or captured device content is
+introduced by these diagnostic paths. Final executable evidence is in the
+[acceptance report](issue-170-pr-readiness.md); real proxy/service logging acceptance
+remains an owner host check.

@@ -175,6 +175,8 @@ def test_batch_uses_row_credentials_no_override_continues_and_excludes_secrets(
         "secret-three",
     ):
         assert secret not in rendered
+    sources=list(Path('outputs/runs/inventory_validation').glob('*/r.db'))
+    assert sources  # Successful validation remains recoverable.
     assert json.loads(results_path.read_text()) == payload
     successful_context = payload["results"][0]["device_context"]
     assert successful_context["observed_management_ips"] == ["192.0.2.1"]

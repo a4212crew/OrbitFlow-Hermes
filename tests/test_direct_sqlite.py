@@ -99,6 +99,8 @@ def test_transaction_rollback_and_manifest_mirror(tmp_path):
     assert loaded.manifest['completed_count'] == 1
     assert len(list(loaded.records())) == 1
     loaded.consume(lambda source: None)
+    assert loaded.path.exists()
+    assert loaded.remove()
     assert not loaded.path.exists()
 
 
@@ -276,12 +278,16 @@ def test_short_database_preserves_legacy_windows_path_budget(tmp_path):
     assert len('r.db-journal') <= len('manifest.json')
     assert next(run.records())['input_position'] == 1
     run.consume(lambda source: None)
+    assert run.path.exists()
+    assert run.remove()
     assert not run.path.exists()
 
 
 def test_prior_direct_database_basename_remains_readable(tmp_path):
     from orbitflow.result_spool import ResultJournal
     run = collect(tmp_path, 1)
+    run.manifest.pop('retain')  # Historical sources keep their cleanup contract.
+    run._state('collected')
     run.database_path.replace(run.path / 'results.sqlite')
     historical = ResultSpool(run.path)
     assert len(list(historical.records())) == 1
@@ -353,6 +359,8 @@ def test_direct_cleanup_marker_reopens_after_database_removal(tmp_path, monkeypa
     from orbitflow.logging import module_logger
     with module_logger('fixture', log_root=tmp_path / 'logs') as _:
         run = collect(tmp_path / 'runs', 1)
+        run.manifest.pop('retain')  # Exercise interrupted legacy auto-cleanup.
+        run._state('collected')
         rmdir = Path.rmdir
         def denied(path):
             if path == run.path:

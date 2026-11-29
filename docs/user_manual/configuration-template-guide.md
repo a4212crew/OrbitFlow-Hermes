@@ -67,7 +67,7 @@ python -m orbitflow.configuration.v2.cli plan bulk-input.xlsx `
   --max-concurrent-devices 1
 ```
 
-**Manual CLI only** (all request rows in Manual CLI, no predefined rows): `python -m orbitflow.configuration.v2.cli plan manual-only.xlsx` — neither devices workbook nor Teleport flags are used. The CLI has **two** v2 commands, `input PATH` and `plan WORKBOOK [OUTPUT.json]`. View `input --help` and `plan --help` for the exact set of flags; common additional plan options: `--inventory-path` (default `data/inventory/inventory.json`), `--config` (default `orbitflow.toml`), `--devices` (default `devices.xlsx`), and optional `--max-concurrent-devices`. There is **no** v2 CLI `approve`, `apply`, `execute`, `review` or `--timeout` flag.
+**Manual CLI only** (all request rows in Manual CLI, no predefined rows): `python -m orbitflow.configuration.v2.cli plan manual-only.xlsx` — neither devices workbook nor Teleport flags are used. The CLI has **two** v2 commands, `input PATH` and `plan WORKBOOK [OUTPUT.json]`. View `input --help` and `plan --help` for the exact set of flags; common additional plan options: `--inventory-path` (default `data/application/orbitflow.db`), `--config` (default `orbitflow.toml`), `--devices` (default `devices.xlsx`), and optional `--max-concurrent-devices`. There is **no** v2 CLI `approve`, `apply`, `execute`, `review` or `--timeout` flag.
 
 ### Output files and expected result
 
@@ -443,7 +443,7 @@ Status: signed-off detailed contract; deterministic validation only, owner live 
 | `description` | Optional | Printable ASCII text with spaces/case, e.g. Customer Site Alpha; no secrets, quotes, semicolon or backslash. Child-only; blank omits existing description on recreation. |
 | `interface_description` | Optional | Parent-only description; blank preserves. Printable ASCII 1–256, no secrets, double quotes, semicolon or backslash. |
 
-See the [complete matrix and scenario table](#evc-complete-encapsulation-x-rewrite-matrix-templates-10-and-12) below; both EVC sheets have exactly the same child input grammar. Interface accepts physical/aggregate FastEthernet/GigabitEthernet/TenGigabitEthernet/Port-channel or Fa/Gi/Te/Po followed by numeric slash components, without subinterface suffix. Ingress outer/inner IDs are 1–4094, including IDs otherwise reserved in a global switching database. ME global BD uses its stricter database bounds.
+See the [complete matrix and scenario table](../operations/configuration-template-reference.md#evc-complete-encapsulation-x-rewrite-matrix-templates-10-and-12) below; both EVC sheets have exactly the same child input grammar. Interface accepts physical/aggregate FastEthernet/GigabitEthernet/TenGigabitEthernet/Port-channel or Fa/Gi/Te/Po followed by numeric slash components, without subinterface suffix. Ingress outer/inner IDs are 1–4094, including IDs otherwise reserved in a global switching database. ME global BD uses its stricter database bounds.
 
 Every row renders `configure terminal / interface GigabitEthernet0/1 / no service instance 3000 / service instance 3000 ethernet / <complete child commands> / end`. It never returns No-op, even when matching or confirmed absent. Existing target triggers SERVICE_INSTANCE_RECREATE_IMPACT. Service Instance Differences lists exact unique before/after commands, added/removed settings and recreation/existence. OMITTED_CHILD_SETTINGS means old child commands absent from desired specification; nested syntax facts and ending `!` are not duplicate omitted commands. All unrelated children and parent commands are preserved. A blank child description/group/rewrite can remove old settings; blank interface_description preserves parent text. Group 0 is explicit, not absence.
 
@@ -515,7 +515,7 @@ Status: signed-off detailed contract; deterministic validation only, owner live 
 | `description` | Optional | Printable ASCII text with spaces/case, e.g. Customer Site Alpha; no secrets, quotes, semicolon or backslash. Child-only; blank omits existing description on recreation. |
 | `interface_description` | Optional | Parent-only description; blank preserves. Printable ASCII 1–256, no secrets, double quotes, semicolon or backslash. |
 
-See the [complete matrix and scenario table](#evc-complete-encapsulation-x-rewrite-matrix-templates-10-and-12) below; both EVC sheets have exactly the same child input grammar. Interface accepts physical/aggregate FastEthernet/GigabitEthernet/TenGigabitEthernet/Port-channel or Fa/Gi/Te/Po followed by numeric slash components, without subinterface suffix. Ingress outer/inner IDs are 1–4094, including IDs otherwise reserved in a global switching database. ME global BD uses its stricter database bounds.
+See the [complete matrix and scenario table](../operations/configuration-template-reference.md#evc-complete-encapsulation-x-rewrite-matrix-templates-10-and-12) below; both EVC sheets have exactly the same child input grammar. Interface accepts physical/aggregate FastEthernet/GigabitEthernet/TenGigabitEthernet/Port-channel or Fa/Gi/Te/Po followed by numeric slash components, without subinterface suffix. Ingress outer/inner IDs are 1–4094, including IDs otherwise reserved in a global switching database. ME global BD uses its stricter database bounds.
 
 Every row renders `configure terminal / interface GigabitEthernet0/1 / no service instance 3000 / service instance 3000 ethernet / <complete child commands> / end`. It never returns No-op, even when matching or confirmed absent. Existing target triggers SERVICE_INSTANCE_RECREATE_IMPACT. Service Instance Differences lists exact unique before/after commands, added/removed settings and recreation/existence. OMITTED_CHILD_SETTINGS means old child commands absent from desired specification; nested syntax facts and ending `!` are not duplicate omitted commands. All unrelated children and parent commands are preserved. A blank child description/group/rewrite can remove old settings; blank interface_description preserves parent text. Group 0 is explicit, not absence.
 
@@ -611,7 +611,7 @@ Status: signed-off detailed contract; deterministic validation only, owner live 
 | `pvid` | Conditional | Optional Add/Change integer 2–4093; forbidden for Remove even if unchanged. May also occur in tagged_vlans; blank retains current PVID. |
 | `description` | Optional | Printable ASCII text with spaces/case, e.g. Customer Site Alpha; no secrets, quotes, semicolon or backslash. Blank optional preserves existing description. |
 
-Interface example 0/1 or evidenced lag 1. Only Add/Change or Remove. tagged_vlans IDs and pvid 2–4093. Forbidden: Replace, vlan_id, untagged_vlans, mode, vlans, replace_untagged. See the full [action/PVID/tagged scenario table below](#edgeswitch-complete-action-x-taggedpvid-cases-template-15). All operations use `configure / interface 0/1 / <differences> / exit / exit`; No-op emits nothing.
+Interface example 0/1 or evidenced lag 1. Only Add/Change or Remove. tagged_vlans IDs and pvid 2–4093. Forbidden: Replace, vlan_id, untagged_vlans, mode, vlans, replace_untagged. See the full [action/PVID/tagged scenario table below](../operations/configuration-template-reference.md#edgeswitch-complete-action-x-taggedpvid-cases-template-15). All operations use `configure / interface 0/1 / <differences> / exit / exit`; No-op emits nothing.
 
 Independent configured include/exclude/tagged/PVID are retained, including exclude 746 AND tagging 746. Tagging is never intersected away against membership for planning. Current/Configured/Tagging from show vlan are distinct; Current Exclude versus Configured Include never authorizes an automatic fix. Complete interface evidence through exit includes unrelated PoE/storm-control/MTU/BPDU/protected-port settings; no such commands render. Global VLAN absence gives VLAN_NOT_IN_DATABASE informational warning, never auto-creation. Existing Evidence contains only interface-scoped PVID, participation and tagging configuration; show vlan <ID> and global database evidence stay in immutable JSON for warnings/checks. Operational lookup uses reliable complete running-config fallback; contradictory reliable global observations and unknown config still block.
 
@@ -945,3 +945,10 @@ independently. Automatic save remains successful-row-only; explicit authored sav
 may already persist changes before failure. Protect credential-bearing source
 workbooks. Legacy offline Manual CLI and predefined schema restrictions above remain
 unchanged. See the manual for owner run evidence and fresh EdgeSwitch lab checks.
+
+
+New shared-spool runs retain their source `r.db` after successful output and register
+central provenance before collection. Configuration and backup sources are protected.
+Existing recovery commands and artifact identities remain unchanged; historical
+unretained manifests keep their prior cleanup semantics. See the
+[retention and selected cleanup contract](../operations/api/backend-foundation.md#universal-cli-retention-protected-exports-and-selected-cleanup-2026-11-15).

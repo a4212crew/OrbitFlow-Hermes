@@ -1307,3 +1307,68 @@ Final unchanged-source Windows regression: **3,920 passed, no failures/skips**,
 including all 88/500/1,500 direct SQLite, legacy index and recovery-pipeline cases.
 Commands, fingerprint and memory evidence: [processing audit](operations/issue-162-processing-audit.md#final-revision-evidence--2026-11-01).
 Owner Linux/live/private-capture validation remains pending.
+
+
+<a id="issue-170--unreleased-backend-foundation-2026-11-14"></a>
+<a id="issue-170-iteration-7-review-response-uncommitted-revision"></a>
+<a id="issue-170-continuation-canonical-defaults-scopes-and-core-report-producers"></a>
+<a id="issue-170-continuation-core-http-jobs-partial-mac-resources-and-sse-bounds"></a>
+<a id="issue-170-continuation-validated-vlan-mac-and-backend-run-catalog"></a>
+
+## Issue #170 — integrated backend API v1
+
+The integrated backend API v1 is implemented in this Issue170 worktree; final
+frozen-source acceptance results are recorded in the linked report. It provides
+canonical verified SQLite inventory and scoped P1–P5 observation projection;
+MAC/compliance/backup history, durable jobs/SSE/idempotency/cancellation; audited
+accounts/groups/workbook authority; retained runs/replay/exports/selected cleanup;
+existing protected v2/predefined/manual and signed v1 workflows; producer-owned
+protected artifacts; resource admission/readiness, safe diagnostics and coordinated
+private backup/restore. Existing CLI/Excel/vendor contracts remain supported.
+
+The eight temporary-directory-blocked tests now execute in a verified dedicated
+non-Git temporary root without changing guards. All94 independently mocked
+orchestration unit tests pass; the operational controller and real Git/GitHub/
+Codex lifecycle were not launched. Final full/scale source fingerprints, exact
+counts, API/security and documentation evidence are in the acceptance report.
+
+Owner first installation, native Windows/ACL, Linux service/TLS/proxy/certificates,
+Teleport/lab and a real coordinated DR drill remain external and unclaimed.
+Review readiness is distinct from owner release/merge approval. No commits, pushes,
+PR creation, dependency installations or live-device operations were performed.
+
+Current [API client guide](operations/api/backend-v1.md),
+[OpenAPI](operations/api/openapi-foundation.json),
+[acceptance/PR report](architecture/issue-170-pr-readiness.md) and
+[durable tracker/history](architecture/backend-development-tracker.md).
+Historical increments are retained in the tracker and monthly devlog; this section
+is the consolidated current implementation baseline.
+
+
+Issue170 final independent-review baseline: all166 candidate files reviewed;
+4216 non-scale and9 scale tests passed against unchanged final source (4225 unique).
+All94 mocked orchestration and25 review-finding cases passed independently and are
+included in4216. Authentication writer/hash isolation, bounded admission, workbook
+revocation boundaries, safe exports/descriptor ownership and API offload/revocation
+fixes are verified. OpenAPI/docs/diff/fingerprints passed. Owner/live/install/DR
+acceptance remains pending; see the [final review](architecture/issue-170-independent-review.md).
+
+
+Atlas review of Issue170/PR171 head8bcbadc requires protected-download session/admin
+checks through the final send, bounded immutable file delivery and cumulative PR
+review evidence. These corrections are implemented in the existing worktree; new
+final acceptance is pending. Prior4225-test evidence does not certify this revision.
+PR remains unmerged/draft; no controller or production operation is authorized.
+
+
+Issue170 Atlas final revision (2026-11-16): IMPLEMENTATION COMPLETE — PR REVIEW READY
+locally.4270 non-scale plus9 scale passed against unchanged155-file freeze (4279
+unique);94 mocked orchestration and79 review cases passed separately and overlap
+the full gate. All183 cumulative local files reviewed (181 at published8bcbadc,
+166 in its latest revision plus15 earlier, with2 new Atlas modules now). Shared
+live authorization protects final ASGI sends and immutable bounded file snapshots;
+source hashing/copying is outside writer locks. OpenAPI/index/operator/docs/review
+scope corrected. See the final readiness/tracker entries; they supersede older
+pending statements. Changes remain uncommitted/unpushed; draft PR171 is unmerged.
+Owner install/Windows/ACL/systemd/TLS/proxy/Teleport/lab/actual DR stay pending;
+no production readiness, controller work or GitHub CI certification is claimed.

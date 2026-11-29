@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import closing, nullcontext
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Callable, Protocol
 
@@ -15,11 +16,21 @@ from orbitflow.vendors.huawei.interfaces import extract_huawei_hostname
 from orbitflow.vendors.ubiquiti.identification import parse_edgeswitch_identity
 from orbitflow.vendors.ubiquiti.interfaces import extract_edgeswitch_hostname
 
-from .store import JsonInventoryStore
+class InventoryStore(Protocol):
+    """Persistence returning committed facts, which may supersede a capture."""
+
+    def reconcile(self, observed: DeviceContext) -> tuple[DeviceContext, tuple[str, ...]]: ...
+    def record_failure(self, management_ip: str, attempted_at: datetime, error: str) -> None: ...
+    def contexts(self) -> tuple[DeviceContext, ...]: ...
+
 
 
 class DeviceInventoryError(Exception):
     """A device could not be identified with sufficient evidence."""
+
+
+class SupersededInventoryError(DeviceInventoryError):
+    """A successful capture lost ordering to already committed inventory facts."""
 
 
 class _Runner(Protocol):
@@ -35,7 +46,7 @@ class DeviceInventoryResolver:
 
     _SUPPORTED = {"cisco_ios", "cisco_xe", "cisco_xr", "huawei_vrp", "ubiquiti_edgeswitch"}
 
-    def __init__(self, store: JsonInventoryStore, *, clock: Callable[[], datetime] | None = None,
+    def __init__(self, store: InventoryStore, *, clock: Callable[[], datetime] | None = None,
                  timeout: float = 10.0, runner_factory: Callable[[DeviceSession], _Runner] | None = None,
                  sanitize_fact: Callable[[str], str] | None = None) -> None:
         self.store = store
@@ -47,7 +58,13 @@ class DeviceInventoryResolver:
 
     def resolve(self, session: DeviceSession, *, management_ip: str,
                 platform_override: str | None = None, cli: DeviceCLI | None = None) -> DeviceContext:
-        """Borrow ``cli`` when supplied; otherwise own a temporary probe shell."""
+        """Borrow ``cli`` or own a probe shell; reject superseded live facts.
+
+        A store may retain a newer observation or failure attempt. Such a
+        context is suitable for saved reads, but must not select an adapter or
+        endpoint for this session. Raise DeviceInventoryError in that case.
+        """
+        self.last_events = ()
         attempted_at = self._clock()
         secret = getattr(session, "secret", None)
         def sanitize_fact(value):
@@ -103,11 +120,16 @@ class DeviceInventoryResolver:
                                         observed_management_ips=(management_ip,),
                                         last_successful_collection=attempted_at,
                                         last_collection_attempt=attempted_at, **facts)  # type: ignore[arg-type]
-                context, self.last_events = self.store.reconcile(context)
-                return context
+                committed, self.last_events = self.store.reconcile(context)
+                expected = replace(context, device_id=committed.device_id,
+                                   observed_management_ips=committed.observed_management_ips)
+                if committed != expected:
+                    raise SupersededInventoryError("identity capture superseded; recollection required")
+                return committed
         except Exception as exc:
             safe_error = f"identification failed ({type(exc).__name__})"
-            self.store.record_failure(management_ip, attempted_at, safe_error)
+            if not isinstance(exc, SupersededInventoryError):
+                self.store.record_failure(management_ip, attempted_at, safe_error)
             if isinstance(exc, DeviceInventoryError):
                 raise
             raise DeviceInventoryError(safe_error) from exc

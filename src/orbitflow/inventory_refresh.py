@@ -13,7 +13,7 @@ from openpyxl.utils import get_column_letter
 
 from orbitflow.execution import execute_devices
 from orbitflow.result_spool import ResultSpool
-from orbitflow.inventory import DeviceInventoryResolver, JsonInventoryStore
+from orbitflow.inventory import DeviceInventoryResolver, open_inventory_store
 from orbitflow.logging import module_logger, sanitize_text
 from orbitflow.models import DeviceContext
 from orbitflow.targets import REQUIRED_COLUMNS, load_targets
@@ -46,17 +46,34 @@ def refresh_inventory_from_excel(
     execution_config=None,
     spool_root=None,
     target_positions=None,
+    target_addresses=None,
+    inventory_store=None,
+    export=True,
+    on_spool_created=None,
+    on_attempt=None,
+    authorize_target=None,
 ) -> Path:
     """Refresh only input targets, then export all latest-known stable facts.
 
     The shared loader's required columns are management_ip, username, password.
     target_positions optionally selects unique zero-based loaded device row positions.
+    target_addresses selects unique workbook addresses in the supplied order;
+    callback and spool positions refer to that selection, starting at one.
     Bad rows are isolated. Successful membership follows the resolved physical
     device ID; failed attempts use the store's observed-address matching rule.
     For repeated/alias targets, the last attempt affecting an identity wins.
     Run_Attempts retains every outcome, including unresolved failures and cleanup
     errors after a successful refresh. Run status is not persisted as history.
 
+    inventory_store optionally supplies the canonical application store. With
+    export=False no workbook is generated and the retained run path is returned.
+    on_spool_created optionally receives the run path before collection.
+    on_attempt optionally receives each sanitized ATTEMPT_COLUMNS tuple after its
+    spool append. Callback failures propagate and retain the run for inspection.
+    authorize_target optionally checks current permission immediately before a
+    connection. Denial records an authorization-stage run outcome without marking
+    the saved inventory collection as failed, since no device was contacted.
+    The shared selector uses SQLite paths or explicit legacy JSON compatibility.
     Inventory transactions are thread-safe within this process. Export paths
     must have one writer. No live interface or VLAN capabilities are invoked.
     """
@@ -65,6 +82,14 @@ def refresh_inventory_from_excel(
     if len({path.resolve() for path in (source, inventory, destination)}) != 3:
         raise ValueError("Input, inventory and export paths must be distinct")
     targets = load_targets(source, isolate_invalid=True)
+    if target_addresses is not None:
+        addresses = list(target_addresses)
+        available = [target['management_ip'] for target in targets]
+        if (not addresses or len(set(addresses)) != len(addresses)
+                or any(available.count(ip) != 1 for ip in addresses)):
+            raise ValueError('Select unique authorized workbook targets')
+        by_address = {target['management_ip']: target for target in targets}
+        targets = [by_address[address] for address in addresses]
     if target_positions is not None:
         positions = list(target_positions)
         if (not positions or any(type(i) is not int or i < 0 or i >= len(targets) for i in positions)
@@ -81,11 +106,13 @@ def refresh_inventory_from_excel(
         text = sanitize_text(value)
         return pattern.sub("[REDACTED]", text) if pattern else text
 
-    store = JsonInventoryStore(inventory)
+    store = inventory_store if inventory_store is not None else open_inventory_store(inventory)
     # Fail before connecting if the existing snapshot cannot be read.
     store.contexts()
     spool = ResultSpool.create(spool_root or destination.parent / "runs",
                                "inventory_refresh", len(targets), clean=clean)
+    if on_spool_created is not None:
+        on_spool_created(spool.path)
     with module_logger("inventory", "inventory_refresh", log_root=log_root) as (logger, _):
         logger.info("Inventory refresh started")
         def collect(item):
@@ -104,6 +131,9 @@ def refresh_inventory_from_excel(
                 # An address containing a credential cannot be safely persisted.
                 if clean(ip) != ip:
                     raise ValueError("Unsafe target address")
+                if authorize_target is not None:
+                    stage = "authorization"
+                    authorize_target(ip)
                 stage = "connect"
                 worker_stage(stage)
                 with connect_device(ip, DeviceCredentials(target["username"], target["password"], secret=target.get("secret")),
@@ -124,7 +154,7 @@ def refresh_inventory_from_excel(
                 if context is None:
                     # Resolver failures already record their own safe metadata.
                     # Input/connect failures need the same retention behaviour.
-                    if stage != "inventory" and ip and clean(ip) == ip:
+                    if stage not in {"inventory", "authorization"} and ip and clean(ip) == ip:
                         store.record_failure(ip, attempted_at, f"inventory refresh failed ({clean(category)})")
                     affected = tuple(item.device_id for item in store.contexts()
                                      if ip and ip in item.observed_management_ips)
@@ -145,6 +175,8 @@ def refresh_inventory_from_excel(
                 payload = outcome.value
             spool.append(outcome, payload=payload, target=target["management_ip"],
                          failed=payload[1][3] == "failed")
+            if on_attempt is not None:
+                on_attempt(payload[1])
 
         logger.info(f"Inventory run spool: {clean(str(spool.path))}")
         with spool.collection():
@@ -161,9 +193,10 @@ def refresh_inventory_from_excel(
                            *(facts[field] for field in DeviceContext.__dataclass_fields__))
             # Capture the run's export view for retry even if canonical inventory later changes.
             spool.snapshot(inventory_rows())
-        export_inventory_spool(spool.path, destination)
-        logger.info("Inventory refresh and export completed")
-    return destination
+        if export:
+            export_inventory_spool(spool.path, destination)
+        logger.info("Inventory refresh completed")
+    return destination if export else spool.path
 
 
 @timed('excel_render_publication')
@@ -220,7 +253,7 @@ def _write_export(path, inventory_rows, attempts, *, clean):
 @timed('offline_report_total')
 def export_inventory_spool(spool_path, path, *, cleanup=True, allow_partial=False):
     """Retry the captured run export; never reads or mutates canonical inventory."""
-    spool = ResultSpool(spool_path)
+    spool = spool_path if isinstance(spool_path, ResultSpool) else ResultSpool(spool_path)
     if spool.manifest['task'] != 'inventory_refresh':
         raise ValueError('Not an inventory refresh spool')
     def consume(run):

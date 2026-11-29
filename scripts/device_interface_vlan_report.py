@@ -21,7 +21,7 @@ def main(argv=None):
         parser.add_argument(f"--{option}", required=True)
     parser.add_argument("--teleport-key-path", type=Path)
     parser.add_argument("--teleport-cert-path", type=Path)
-    parser.add_argument("--inventory-path", type=Path, default=Path("data/inventory/inventory.json"))
+    parser.add_argument("--inventory-path", type=Path, default=Path("data/application/orbitflow.db"))
     parser.add_argument("--reports-dir", type=Path, default=Path("outputs/reports/interface_vlan"))
     parser.add_argument("--log-root", type=Path, default=Path("outputs/logs"))
     parser.add_argument("--spool-root", type=Path, default=Path("outputs/runs/interface_vlan_report"))
