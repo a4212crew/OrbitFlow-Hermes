@@ -29,14 +29,13 @@ Keep transport, inventory/identity, execution/spooling, normalized capabilities,
 ## 3. Safety and Roles
 
 - Read-only operations may run normally; configuration changes require explicit user intent.
-- Never place production credentials in GitHub Issues, Codex prompts, logs, or repository files.
+- Never place production credentials in GitHub Issues, AI prompts, logs, or repository files.
 - **User** — product owner, network architect, final technical and merge authority.
-- **Atlas** — architecture, documentation owner, scope, GitHub Issue orchestration and PR review; may make reviewable Markdown-only changes.
-- **Codex** — sole implementer of source code, executable scripts and tests; updates affected documentation in the same development work.
-- Codex implements source code and tests and updates affected documentation; the controller owns Git/GitHub lifecycle operations.
-- Codex and the controller must not auto-merge. Atlas must not merge without explicit user approval.
-- Atlas does not change code, scripts or tests. Only Codex implements executable changes.
-- Only **one active Codex development Issue** at a time. Never create/materially update a development Issue without explicit owner instruction; never merge without explicit owner approval.
+- **Captain America** — coordinates approved project work, supplies Antman the exact project folder/base/worktree assignment, owns the tracker and independent acceptance tests, and publishes an accepted branch/PR to the named approved GitHub target when the authorized writer is verified. Captain America does not implement source code, scripts or tests.
+- **Antman** — sole implementer of approved source-code, executable-script and test changes. Antman creates the assigned local Git worktree, works only there, runs the code-test-fix cycle, updates required documentation, and returns the exact worktree path and evidence to Captain America.
+- Antman must not commit, push, create PRs, merge, release or deploy. After Antman's worktree passes Captain America's independent acceptance checks, Captain America owns the commit and branch/PR publication, limited to the repository and scope named in the exact approved plan. Verify remote state before reporting publication as complete.
+- No agent or controller may auto-merge. Only the User may authorize merge of the exact reviewed PR head and the exact production release through the established approval path.
+- Only **one active Antman development task per repository** at a time. Never create/materially update a GitHub development Issue without explicit owner instruction; never merge without explicit owner approval.
 
 ## 4. Context Loading
 
@@ -75,23 +74,28 @@ Use this table to choose the skill(s) directly relevant to the task. Start there
 | Cisco IOS / IOS-XE / IOS-XR CLI behaviour | `.agents/skills/cisco-network-cli/SKILL.md` |
 | Huawei VRP CLI behaviour | `.agents/skills/huawei-network-cli/SKILL.md` |
 | Ubiquiti EdgeSwitch CLI behaviour | `.agents/skills/ubiquiti-network-cli/SKILL.md` |
-| Controller, Codex invocation, task/revision lifecycle, PR/review orchestration | `.agents/skills/codex-orchestration/SKILL.md` |
+| Legacy local Codex-controller internals and tests (not the Antman delivery workflow) | `.agents/skills/codex-orchestration/SKILL.md` |
 | Interactive operations console, local environment profile and menu registration of user-executable workflows | `.agents/skills/interactive-operations-console/SKILL.md` |
 | Documentation updates for every meaningful development/fix; document relocation and references | `.agents/skills/documentation-management/SKILL.md` |
 
-The documentation-management skill applies across meaningful development tasks; read only affected documentation. The orchestration skill is for controller work only, not all Codex tasks.
+The documentation-management skill applies across meaningful Antman development tasks; read only affected documentation. In any legacy skill that still names Atlas/Codex, this file defines the active project roles: Captain America coordinates/reviews, and Antman implements within the approved worktree. The Codex orchestration skill applies only to separately authorized maintenance of the legacy controller, not Antman tasks.
 
 
-## 6. Orchestration Boundary
+## 6. Antman Development and Git Lifecycle
 
-Operational controller: `python scripts/orchestration_v2/controller.py` (add `--dry-run` to preview).
+1. One approved development task uses one unique branch and local Git worktree. Captain America assigns the canonical project/repository path, approved base commit, worktree destination under `C:/Users/a4212/AI-WORK`, and task branch. Antman verifies the source repository and creates the worktree from that base; it must not edit the primary checkout. A worktree is not an OS security boundary.
+2. Antman owns implementation and self-tests in the assigned worktree. It returns the project path, exact worktree path, branch/base/ready commit, project-specific Python environment when applicable, changed-file summary, commands/results, and remaining limitations.
+3. Captain America personally reviews and independently tests the same worktree. Defects return to Antman for in-scope correction and re-test; Captain America then verifies the exact corrected worktree.
+4. After acceptance PASS, Captain America may commit and publish the accepted branch/PR only to the registered GitHub target and publication scope named in the approved plan, using a verified authorized writer. Read back the remote branch/PR before reporting it posted. If the writer or target is unavailable or unverified, leave the local worktree intact and report publication blocked.
+5. No automatic merge. The User must separately approve the exact reviewed PR head for merge; production release requires its own separate approval. A push or PR is not a merge or release.
+6. The configured AI-WORK path and Git worktree are workflow organization only. Local tools run with the Windows user's permissions; do not treat these paths as filesystem isolation or access control.
 
-One Issue is one scoped task in an isolated worktree. Controller owns preflight, Codex invocation, tests, Git and PR lifecycle; never auto-merges. Load the orchestration skill only when modifying/troubleshooting that lifecycle.
+The existing local Codex controller (`python scripts/orchestration_v2/controller.py`) is a separate legacy workflow. Do not use it for Antman assignments; controller changes or use require a separately approved task.
 
 ## 7. Documentation
 
 - Documentation ownership, monthly devlogs, operator-facing scripts/API descriptions and link maintenance: `.agents/skills/documentation-management/SKILL.md`.
 - Current documentation navigation: `docs/README.md`. **Existing paths remain unchanged until an approved migration.**
-- Atlas reconciles verified implementation and approved decisions in relevant Markdown **before creating or materially updating an authorized development Issue**, using safe, reviewable changes; avoid overlap with active Codex PRs.
-- Codex updates affected documentation and the devlog as part of implementation; Atlas checks completeness in PR review.
+- Captain America reconciles approved decisions in relevant Markdown before creating or materially updating an explicitly authorized development Issue, and reviews documentation completeness before GitHub publication.
+- Antman updates affected documentation and the devlog in the same assigned worktree as implementation; follow the documentation-management skill for affected files and truthful test/validation status.
 - No new documentation-enforcement scripts or CI checks without owner request. Never load all historical documents by default.
