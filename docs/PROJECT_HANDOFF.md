@@ -1,13 +1,13 @@
-# OrbitFlow-Evo Project Handoff
+# OrbitFlow-Hermes Project Handoff
 
 ## 1. Project Identity
 
-Project: OrbitFlow-Evo
+Project: OrbitFlow-Hermes
 
 Repository:
-a4212crew/OrbitFlow-Evo
+a4212crew/OrbitFlow-Hermes
 
-OrbitFlow-Evo is the experimental evolution sandbox for the stable OrbitFlow project.
+OrbitFlow-Hermes is the experimental evolution sandbox for the stable OrbitFlow project.
 
 Its purpose is to:
 - Test new architecture and capabilities safely.
@@ -238,11 +238,11 @@ Scripts validated in the lab included:
 - finalize.ps1
 - merge-approved.ps1
 
-This lab model is the basis of the OrbitFlow-Evo implementation. GitHub Issues remain the control plane, while the Codex CLI runs locally on the operator workstation using ChatGPT authentication rather than an API key.
+This lab model is the basis of the OrbitFlow-Hermes implementation. GitHub Issues remain the control plane, while the Codex CLI runs locally on the operator workstation using ChatGPT authentication rather than an API key.
 
-The original lab used PowerShell helper scripts. OrbitFlow-Evo uses the cross-platform Python controller at `scripts/orchestration_v2/controller.py`, with integrated preflight. The legacy implementation has been retired; there is no separate bootstrap script.
+The original lab used PowerShell helper scripts. OrbitFlow-Hermes uses the cross-platform Python controller at `scripts/orchestration_v2/controller.py`, with integrated preflight. The legacy implementation has been retired; there is no separate bootstrap script.
 
-OrbitFlow-Evo adds hardening around the lab model: local repository identity checks, clean-tree protection, one dedicated worktree/branch per issue, duplicate-execution protection, explicit failure states, a non-mutating dry-run, a blocking pytest gate before commit/push/PR progression, automatic PR creation by the controller, revision handling on the same branch, and the 15-iteration replan gate. See `docs/architecture/codex-orchestration.md`.
+OrbitFlow-Hermes adds hardening around the lab model: local repository identity checks, clean-tree protection, one dedicated worktree/branch per issue, duplicate-execution protection, explicit failure states, a non-mutating dry-run, a blocking pytest gate before commit/push/PR progression, automatic PR creation by the controller, revision handling on the same branch, and the 15-iteration replan gate. See `docs/architecture/codex-orchestration.md`.
 
 Orchestration v2 passed full end-to-end validation, as confirmed in the approved Issue #18 task contract. The user approved removal of the legacy implementation.
 
@@ -263,7 +263,7 @@ One-task execution with `python scripts/orchestration_v2/controller.py` is the o
 
 ## 11. Orchestration Safety Requirements
 
-Before introducing automated Codex orchestration into OrbitFlow-Evo, consider:
+Before introducing automated Codex orchestration into OrbitFlow-Hermes, consider:
 
 - Reject unexpected dirty working trees.
 - Use one branch per task.
@@ -340,13 +340,13 @@ Do not start major new implementation work until the current development step ha
 
 ## 15. Promotion Model
 
-OrbitFlow-Evo is experimental.
+OrbitFlow-Hermes is experimental.
 
 Features should not automatically flow into OrbitFlow.
 
 Preferred promotion lifecycle:
 
-OrbitFlow-Evo experiment
+OrbitFlow-Hermes experiment
 → implementation
 → testing
 → live validation
@@ -365,7 +365,7 @@ depending on the nature of the change.
 
 ## 16. Starting a New ChatGPT Project
 
-When starting a new ChatGPT conversation for OrbitFlow-Evo, instruct ChatGPT to read:
+When starting a new ChatGPT conversation for OrbitFlow-Hermes, instruct ChatGPT to read:
 
 1. AGENTS.md
 2. CURRENT_STATE.md

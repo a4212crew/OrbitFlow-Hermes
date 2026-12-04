@@ -1,8 +1,8 @@
-# Codex Orchestration for OrbitFlow-Evo
+# Codex Orchestration for OrbitFlow-Hermes
 
 ## Purpose
 
-OrbitFlow-Evo uses ChatGPT / Atlas as the architecture, task-planning, orchestration-coordination, and review layer. Codex is the default implementation engineer for normal feature development. Atlas should not normally write feature code directly; direct Atlas implementation is reserved for narrowly scoped bootstrap/orchestration repair when the Codex execution path itself is broken or unavailable.
+OrbitFlow-Hermes uses ChatGPT / Atlas as the architecture, task-planning, orchestration-coordination, and review layer. Codex is the default implementation engineer for normal feature development. Atlas should not normally write feature code directly; direct Atlas implementation is reserved for narrowly scoped bootstrap/orchestration repair when the Codex execution path itself is broken or unavailable.
 
 GitHub Issues provide the persistent control plane. Codex execution happens locally on the operator workstation through the Codex CLI authenticated with the user's ChatGPT account.
 
@@ -197,7 +197,7 @@ Before retrying, inspect the task worktree and GitHub issue state. The controlle
 
 ## Operator Setup and Validation
 
-From an up-to-date, clean OrbitFlow-Evo checkout:
+From an up-to-date, clean OrbitFlow-Hermes checkout:
 
 ```bash
 gh auth status

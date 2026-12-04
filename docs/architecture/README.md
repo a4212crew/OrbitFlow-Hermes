@@ -1,8 +1,8 @@
-# OrbitFlow-Evo Architecture
+# OrbitFlow-Hermes Architecture
 
 ## 1. Purpose
 
-This document describes the current approved technical architecture of OrbitFlow-Evo.
+This document describes the current approved technical architecture of OrbitFlow-Hermes.
 
 It is a stable reference for ChatGPT / Atlas, Codex, developers, and future project sessions. Architecture recorded here should reflect implemented or explicitly approved design. Experimental ideas are not established architecture until reviewed and accepted.
 
@@ -16,7 +16,7 @@ It is a stable reference for ChatGPT / Atlas, Codex, developers, and future proj
 6. Deterministic logic should have automated tests.
 7. New capabilities reuse the shared transport layer.
 8. Changes should remain small, reviewable, and testable.
-9. OrbitFlow and OrbitFlow-Evo remain operationally isolated.
+9. OrbitFlow and OrbitFlow-Hermes remain operationally isolated.
 10. Repository documentation is the authoritative development context.
 11. Multi-device execution is device-scoped and uses one shared bounded execution layer; feature modules do not own independent concurrency.
 12. Large multi-device results use a reusable execution-result spool and output-consumer boundary so device execution is independent of Excel, API, database, or other destinations.
@@ -254,9 +254,9 @@ Codex implementation or revision
 
 When the current 30-iteration controller limit is reached, automated implementation stops and the task moves to `codex-replan-required`. Atlas and the user must reassess the task and explicitly approve a new plan.
 
-## 14. OrbitFlow-Evo Boundary
+## 14. OrbitFlow-Hermes Boundary
 
-OrbitFlow-Evo is the experimentation environment.
+OrbitFlow-Hermes is the experimentation environment.
 
 Changes made here must not automatically modify the stable OrbitFlow repository.
 
@@ -264,7 +264,7 @@ Promotion to OrbitFlow requires explicit review and approval and may use reimple
 
 ## 15. Codex Orchestration
 
-OrbitFlow-Evo uses a local Codex CLI worker controlled through GitHub Issues.
+OrbitFlow-Hermes uses a local Codex CLI worker controlled through GitHub Issues.
 
 The control flow is:
 

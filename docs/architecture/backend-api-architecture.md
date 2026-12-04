@@ -1,7 +1,7 @@
 # Approved backend-only API and persistent-state architecture
 
 **Status:** Owner-approved target architecture (2026-11-14); **not implemented by this documentation change**.  
-**Repository:** `a4212crew/OrbitFlow-Evo`.  
+**Repository:** `a4212crew/OrbitFlow-Hermes`.\
 **Source of truth for current behavior:** source/tests, then [CURRENT_STATE](../CURRENT_STATE.md).  
 **Consumer guide:** [API consumer contract](../operations/api/README.md).  
 **Implementation coordination:** [backend implementation plan](backend-implementation-plan.md).  
@@ -9,7 +9,7 @@
 
 ## Boundary and outcomes
 
-OrbitFlow-Evo is **backend only**. It owns the Python network engine, persistence, business services, secure HTTP API, local authentication/RBAC, durable jobs and SSE, logging, deployment and API documentation. Any WebGUI/mobile/OSS/BSS client is **a separate project**. Do not add React/Vue/Angular, frontend build pipelines, browser pages, or UI code to this repository.
+OrbitFlow-Hermes is **backend only**. It owns the Python network engine, persistence, business services, secure HTTP API, local authentication/RBAC, durable jobs and SSE, logging, deployment and API documentation. Any WebGUI/mobile/OSS/BSS client is **a separate project**. Do not add React/Vue/Angular, frontend build pipelines, browser pages, or UI code to this repository.
 
 The finished service must enable an independent frontend to administer users and authorized target entries, browse latest-known network facts, launch supported single/bulk collections, follow jobs and inspect history, and use supported configuration planning/execution **without importing Python internals**. OpenAPI is the machine-readable HTTP source of truth after implementation; documentation examples must be synchronized with implemented schemas/tests. No HTTP API, application SQLite or frontend exists merely because this plan is approved.
 

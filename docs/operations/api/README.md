@@ -11,7 +11,7 @@ names/roles/examples are not runtime declarations. Use the current guide and
 OpenAPI for integration, and the acceptance report for exact validation.
 
 
-Start with [backend architecture](../../architecture/backend-api-architecture.md), [API logging](../../architecture/api-logging-contract.md), [implementation coordination](../../architecture/backend-implementation-plan.md), [current implemented capabilities](../../CURRENT_STATE.md), and existing supported Python API documentation in [operations](../). This file will become the entry point for independent GUI developer agents. **No GUI code belongs in OrbitFlow-Evo.**
+Start with [backend architecture](../../architecture/backend-api-architecture.md), [API logging](../../architecture/api-logging-contract.md), [implementation coordination](../../architecture/backend-implementation-plan.md), [current implemented capabilities](../../CURRENT_STATE.md), and existing supported Python API documentation in [operations](../). This file will become the entry point for independent GUI developer agents. **No GUI code belongs in OrbitFlow-Hermes.**
 
 ## Consumer rules
 

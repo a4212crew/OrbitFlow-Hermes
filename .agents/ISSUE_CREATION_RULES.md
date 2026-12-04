@@ -1,6 +1,6 @@
 # Atlas GitHub Issue Creation Rules
 
-This file is the permanent issue-creation contract for OrbitFlow-Evo.
+This file is the permanent issue-creation contract for OrbitFlow-Hermes.
 
 Atlas must read this file before creating or materially rewriting any GitHub Issue intended for Codex/controller execution.
 
@@ -112,7 +112,7 @@ Avoid long Atlas-generated implementation prompts. Repository documentation is t
 
 For a new Codex implementation task:
 
-- create the Issue in `a4212crew/OrbitFlow-Evo`;
+- create the Issue in `a4212crew/OrbitFlow-Hermes`;
 - apply the `codex-task` label;
 - do not manually create the Codex branch unless the workflow specifically requires recovery;
 - controller uses the Issue to create/manage the dedicated `codex/issue-<number>` branch/worktree;

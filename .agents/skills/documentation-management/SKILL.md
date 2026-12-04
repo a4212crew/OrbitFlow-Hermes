@@ -1,6 +1,6 @@
 ---
 name: documentation-management
-description: Mandatory documentation maintenance for any meaningful OrbitFlow-Evo development, bug fix, public interface change or documentation restructuring. Read with the directly relevant capability skill; do not load every guide.
+description: Mandatory documentation maintenance for any meaningful OrbitFlow-Hermes development, bug fix, public interface change or documentation restructuring. Read with the directly relevant capability skill; do not load every guide.
 ---
 
 # Documentation Management

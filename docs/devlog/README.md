@@ -12,6 +12,8 @@ For detailed historical development records, read only the month relevant to the
 - `2026-11.md` ? November 2026 implementation history.
 - `2026-10.md` — October 2026 implementation history.
 
+- `2026-12.md` - December 2026 documentation maintenance.
+
 ## Logging Rule
 
 Do not append full development entries to this file.

@@ -1,10 +1,10 @@
-# OrbitFlow-Evo Architecture Decisions
+# OrbitFlow-Hermes Architecture Decisions
 
 This document records important technical and development decisions so future ChatGPT, Codex, and developer sessions understand not only what was chosen, but why.
 
-## DEC-001 — OrbitFlow-Evo is an isolated sandbox
+## DEC-001 — OrbitFlow-Hermes is an isolated sandbox
 
-**Decision:** Maintain OrbitFlow-Evo as a separate repository from stable OrbitFlow.
+**Decision:** Maintain OrbitFlow-Hermes as a separate repository from stable OrbitFlow.
 
 **Reason:** Experimental work must not risk the stable repository.
 
@@ -107,7 +107,7 @@ This document records important technical and development decisions so future Ch
 **Decision:** The preferred lifecycle is:
 
 ```text
-OrbitFlow-Evo experiment
+OrbitFlow-Hermes experiment
  -> implementation
  -> automated testing
  -> live validation where appropriate
@@ -116,7 +116,7 @@ OrbitFlow-Evo experiment
  -> controlled promotion into OrbitFlow
 ```
 
-**Reason:** OrbitFlow-Evo exists specifically to isolate experimentation from the stable codebase.
+**Reason:** OrbitFlow-Hermes exists specifically to isolate experimentation from the stable codebase.
 
 
 ## DEC-018 — Limit Codex implementation/review cycles to 10 iterations
@@ -132,7 +132,7 @@ If the tenth review still requires changes, automated implementation stops and t
 **Consequence:** Codex orchestration must track the current iteration deterministically and must not automatically schedule iteration 11 under the same plan.
 
 
-## DEC-019 — Use local ChatGPT-authenticated Codex CLI orchestration in OrbitFlow-Evo
+## DEC-019 — Use local ChatGPT-authenticated Codex CLI orchestration in OrbitFlow-Hermes
 
 **Decision:** Use GitHub Issues as the orchestration/control plane while running Codex locally on the operator workstation through the Codex CLI authenticated with the user's ChatGPT account. Each task uses an isolated `codex/issue-<number>` branch and dedicated Git worktree.
 
@@ -144,7 +144,7 @@ If the tenth review still requires changes, automated implementation stops and t
 
 ## DEC-020 — Use Python for local Codex orchestration
 
-**Decision:** OrbitFlow-Evo local Codex orchestration uses Python entry points (`scripts/orchestration/bootstrap.py` and `scripts/orchestration/controller.py`) rather than PowerShell-specific controller scripts.
+**Decision:** OrbitFlow-Hermes local Codex orchestration uses Python entry points (`scripts/orchestration/bootstrap.py` and `scripts/orchestration/controller.py`) rather than PowerShell-specific controller scripts.
 
 **Reason:** The orchestration control plane must run from the same codebase on both Windows and Linux. Python provides platform-aware filesystem/process handling, deterministic pytest coverage, and avoids maintaining separate shell implementations.
 
@@ -154,7 +154,7 @@ If the tenth review still requires changes, automated implementation stops and t
 
 ## DEC-021 — Codex is the default implementation engineer
 
-**Decision:** For normal OrbitFlow-Evo feature development, ChatGPT / Atlas owns architecture, scope, task definition, orchestration coordination, and PR review. Codex is the default implementation engineer.
+**Decision:** For normal OrbitFlow-Hermes feature development, ChatGPT / Atlas owns architecture, scope, task definition, orchestration coordination, and PR review. Codex is the default implementation engineer.
 
 **Reason:** Separating design/review from implementation reduces design drift, makes the GitHub Issue a clear implementation contract, and keeps Atlas focused on architecture and quality control.
 
@@ -172,7 +172,7 @@ If the tenth review still requires changes, automated implementation stops and t
 
 ## DEC-023 — Keep Codex orchestration on the ChatGPT-authenticated path
 
-**Decision:** The intended Codex worker uses the local Codex CLI authenticated through the user's ChatGPT account. OrbitFlow-Evo orchestration must not depend on `OPENAI_API_KEY`, silently fall back to API billing, or automatically purchase/use additional paid credits.
+**Decision:** The intended Codex worker uses the local Codex CLI authenticated through the user's ChatGPT account. OrbitFlow-Hermes orchestration must not depend on `OPENAI_API_KEY`, silently fall back to API billing, or automatically purchase/use additional paid credits.
 
 **Reason:** The user wants the development workflow to remain within included ChatGPT-plan Codex usage unless they explicitly choose otherwise.
 
@@ -234,7 +234,7 @@ bounded-memory tests remain mandatory without speed thresholds. See the
 
 ## 2026-11-14 — Approved backend-only API platform and latest network state (planning)
 
-**Decision:** OrbitFlow-Evo remains a backend-only Python/network engine. A separate GUI project consumes versioned FastAPI HTTP APIs; no WebGUI/frontend build is in this repository. The new canonical observed inventory and latest successful network state use one application SQLite DB, with `data/input/devices.xlsx` authoritative for device targets and credentials. New persistent observations start empty (no historical backfill). Existing per-run `r.db` files are retained by default, with reusable administrator-selected, audited safe cleanup; backups/approval artifacts remain separately protected.
+**Decision:** OrbitFlow-Hermes remains a backend-only Python/network engine. A separate GUI project consumes versioned FastAPI HTTP APIs; no WebGUI/frontend build is in this repository. The new canonical observed inventory and latest successful network state use one application SQLite DB, with `data/input/devices.xlsx` authoritative for device targets and credentials. New persistent observations start empty (no historical backfill). Existing per-run `r.db` files are retained by default, with reusable administrator-selected, audited safe cleanup; backups/approval artifacts remain separately protected.
 
 **Publication:** Shared normalized capability outcomes are projected after durable run collection, independent of XLSX export, with success-only, capability isolation, scope-aware replacement, idempotency and monotonic freshness. API-triggered collection does not auto-generate Excel; existing CLI/console output contracts are preserved. Stable identity uses verified vendor/serial, not hostname or IP alone. The persistent public forwarding-domain field is `bridge_domain_id`, mapped losslessly from generic normalized source identifiers.
 
