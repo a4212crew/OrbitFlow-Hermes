@@ -1,4 +1,4 @@
-# OrbitFlow-Evo — Configuration Template Workbook Engineer Guide
+# OrbitFlow-Hermes — Configuration Template Workbook Engineer Guide
 
 **Scope:** Configuration Planning v2 · Catalogue 2.3 · Linux Bash and Windows PowerShell  
 **Documentation status:** Operator guide for current implemented planning behaviour; deterministic/source-reviewed examples are not proof of hardware validation.  
@@ -36,7 +36,7 @@ From the repository root with Python 3.11+ and project dependencies installed:
 **Linux (Bash):**
 
 ```bash
-cd ~/Projects/OrbitFlow-Evo
+cd ~/Projects/OrbitFlow-Hermes
 source .venv/bin/activate
 export PYTHONPATH="$PWD/src"
 python -m orbitflow.configuration.v2.cli --help
@@ -54,7 +54,7 @@ python -m orbitflow.configuration.v2.cli plan bulk-input.xlsx \
 **Windows (PowerShell):**
 
 ```powershell
-cd C:\Path\To\OrbitFlow-Evo
+cd C:\Path\To\OrbitFlow-Hermes
 .\.venv\Scripts\Activate.ps1
 $env:PYTHONPATH = (Join-Path (Get-Location) "src")
 python -m orbitflow.configuration.v2.cli --help

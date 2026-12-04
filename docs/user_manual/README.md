@@ -1,4 +1,4 @@
-# OrbitFlow-Evo User Manuals
+# OrbitFlow-Hermes User Manuals
 
 This directory is the **canonical home for user guides for user-executable scripts and command-line workflows**. Both **Atlas** (documentation-only, reviewable GitHub changes) and **Codex** (during authorized implementation/fixes) can create and maintain these Markdown guides. Atlas owns consistency and PR review.
 

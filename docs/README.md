@@ -1,4 +1,8 @@
-# OrbitFlow-Evo Documentation Index
+# OrbitFlow-Hermes Documentation Index
+
+## Project naming
+
+This repository is `a4212crew/OrbitFlow-Hermes`. Current project-name references use OrbitFlow-Hermes. Historical devlogs, recorded validation paths and original pull-request URLs retain their original identifiers for provenance; they do not identify the current checkout. Legacy controller worktree paths are also retained because this documentation-only update does not change controller code or migrate directories.
 
 ## Backend API v1 — implemented in Issue #170 / unmerged draft PR #171
 

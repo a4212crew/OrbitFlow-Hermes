@@ -1,6 +1,6 @@
 ---
 name: vlan-configuration-audit
-description: Use for read-only saved-configuration VLAN audit/compliance in OrbitFlow-Evo. Covers common policy semantics, family-specific AuditResolver rules, evidence, interface/database findings, and the boundary between VlanService observation and compliance. Do not use for configuration apply.
+description: Use for read-only saved-configuration VLAN audit/compliance in OrbitFlow-Hermes. Covers common policy semantics, family-specific AuditResolver rules, evidence, interface/database findings, and the boundary between VlanService observation and compliance. Do not use for configuration apply.
 ---
 
 # VLAN Configuration Audit

@@ -1,10 +1,10 @@
 ---
 name: codex-orchestration
-description: Implement and operate the OrbitFlow-Evo local Codex controller, task lifecycle, and review loop.
+description: Implement and operate the OrbitFlow-Hermes local Codex controller, task lifecycle, and review loop.
 ---
 # Codex Orchestration Skill
 
-Use this skill only when changing or troubleshooting OrbitFlow-Evo orchestration: the local controller, Codex invocation, GitHub task/revision lifecycle, worktrees, PR/review state, or orchestration tests.
+Use this skill only when changing or troubleshooting OrbitFlow-Hermes orchestration: the local controller, Codex invocation, GitHub task/revision lifecycle, worktrees, PR/review state, or orchestration tests.
 
 Normal feature implementation does not load this skill merely because Codex is the worker.
 
@@ -127,7 +127,7 @@ Before invoking Codex, verify:
 - GitHub CLI authenticated;
 - Codex CLI installed;
 - Codex authenticated through the user's ChatGPT account;
-- expected OrbitFlow-Evo repository identity;
+- expected OrbitFlow-Hermes repository identity;
 - clean main/control checkout;
 - no conflicting branch/worktree for the task.
 

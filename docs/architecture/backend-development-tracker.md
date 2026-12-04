@@ -1,4 +1,4 @@
-# OrbitFlow-Evo integrated backend development tracker
+# OrbitFlow-Hermes integrated backend development tracker
 
 **Updated:** 2026-11-16. **Status: IMPLEMENTATION COMPLETE — PR REVIEW READY (local Atlas revision; publication/owner gates pending).**
 The entire owner-approved [architecture](backend-api-architecture.md) and

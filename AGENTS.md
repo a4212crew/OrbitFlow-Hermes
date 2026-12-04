@@ -1,6 +1,6 @@
-# AGENTS.md — OrbitFlow-Evo
+# AGENTS.md — OrbitFlow-Hermes
 
-OrbitFlow-Evo is a multi-vendor network automation platform for ISP operations.
+OrbitFlow-Hermes is a multi-vendor network automation platform for ISP operations.
 
 ## 1. Permanent Operating Rules
 

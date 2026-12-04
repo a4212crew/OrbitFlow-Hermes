@@ -14,7 +14,7 @@
 > The grouped implementation is present on this branch; final validation is recorded
 > in the October devlog. No live testing is authorized for Codex.
 
-# CURRENT_STATE.md â€” OrbitFlow-Evo Current State
+# CURRENT_STATE.md â€” OrbitFlow-Hermes Current State
 
 Use this file as the concise source of truth for what is implemented and validated today.
 
@@ -249,7 +249,7 @@ test has been run. Commands and limits:
 
 ## Project
 
-OrbitFlow-Evo is a multi-vendor ISP network automation platform designed to scale toward approximately 1,500 network devices.
+OrbitFlow-Hermes is a multi-vendor ISP network automation platform designed to scale toward approximately 1,500 network devices.
 
 Core rules and skill routing are defined in `AGENTS.md`.
 
@@ -551,9 +551,9 @@ Current major implementation areas:
   validation devices; other supported syntax remains covered only by
   deterministic regression tests where previously noted.
 
-## Codex Orchestration â€” OrbitFlow-Evo
+## Codex Orchestration â€” OrbitFlow-Hermes
 
-A local ChatGPT/Atlas-to-Codex orchestration foundation is implemented in OrbitFlow-Evo.
+A local ChatGPT/Atlas-to-Codex orchestration foundation is implemented in OrbitFlow-Hermes.
 
 Current behavior and approved operating model:
 - GitHub Issues act as scoped task records and orchestration state;
