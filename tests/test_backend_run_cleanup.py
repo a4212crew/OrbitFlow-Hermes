@@ -50,7 +50,14 @@ def test_cleanup_rechecks_selection_and_never_removes_unrelated(environment,chan
             else:c.exec_driver_sql('INSERT INTO run_dependencies VALUES (?,?)',(run_id,'approved-plan'))
     moved=path.with_name(path.name+'-moved')
     if change=='symlink':
-        path.rename(moved);path.symlink_to(moved,target_is_directory=True)
+        path.rename(moved)
+        try:
+            path.symlink_to(moved,target_is_directory=True)
+        except OSError as error:
+            moved.rename(path)
+            if getattr(error, 'winerror', None) == 1314:
+                pytest.skip('Directory symlink construction unavailable: WinError 1314')
+            raise
     try:
         if change=='lease':
             with spool.lease():

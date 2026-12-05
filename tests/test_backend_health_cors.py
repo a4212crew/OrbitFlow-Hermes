@@ -12,8 +12,7 @@ from test_backend_mac_projection import pipeline
 from test_backend_events import run_scenario
 
 
-@pytest.mark.skipif(sys.platform!='linux',reason='Managed worker ownership is Linux-only')
-def test_health_uses_worker_lock_and_never_probes_teleport_on_get(environment,tmp_path):
+def test_health_authentication_no_probe_and_readiness_csrf(environment,tmp_path):
     db,_,connections,_,_,_=environment
     called=[]
     app=create_app(db,secure_cookies=False,log_root=tmp_path/'logs',teleport_readiness=lambda:called.append(True) or True)
@@ -22,14 +21,29 @@ def test_health_uses_worker_lock_and_never_probes_teleport_on_get(environment,tm
             assert (await c.get('/api/v1/system/health')).status_code==401
             login=await c.post('/api/v1/auth/login',json={'username':'admin','password':'fixture-password'})
             result=await c.get('/api/v1/system/health')
-            assert result.status_code==200 and result.json()['worker']=='not_running'
+            assert result.status_code==200 and result.json()['worker']==('not_running' if sys.platform=='linux' else 'unsupported')
             assert result.json()['storage']['free_bytes']>0 and called==[]
-            with worker_ownership(db):assert (await c.get('/api/v1/system/health')).json()['worker']=='running'
+
             assert (await c.post('/api/v1/system/teleport/readiness')).status_code==403
             result=await c.post('/api/v1/system/teleport/readiness',headers={'X-CSRF-Token':login.json()['csrf_token']})
             assert result.json()=={'configured':True,'ready':True,'reachability_tested':False}
     run_scenario(scenario)
     assert called==[True] and connections==[]
+
+
+@pytest.mark.skipif(sys.platform!='linux',reason='Managed worker ownership is Linux-only')
+def test_health_uses_real_worker_lock(environment,tmp_path):
+    db = environment[0]
+    app=create_app(db,secure_cookies=False,log_root=tmp_path/'logs')
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as c:
+            await c.post('/api/v1/auth/login',json={'username':'admin','password':'fixture-password'})
+            assert worker_state(db) == 'not_running'
+            with worker_ownership(db):
+                assert worker_state(db) == 'running'
+                assert (await c.get('/api/v1/system/health')).json()['worker']=='running'
+            assert worker_state(db) == 'not_running'
+    run_scenario(scenario)
 
 
 @pytest.mark.parametrize('origins',[['*'],['http://frontend.example'],['https://frontend.example/path'],['https://user:password@frontend.example']])
@@ -67,6 +81,7 @@ def test_allowed_cors_origin_can_read_sanitized_unexpected_error(environment,tmp
     run_scenario(scenario)
 
 
+@pytest.mark.skipif(sys.platform!='linux',reason='Managed API ownership integration requires Linux')
 def test_managed_transport_profile_wires_readiness_without_manual_enable(environment,tmp_path,monkeypatch):
     from orbitflow.backend.__main__ import main
     from orbitflow.environment import save_profile,PATHS
