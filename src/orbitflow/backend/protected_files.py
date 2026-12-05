@@ -19,7 +19,18 @@ BLOCK_BYTES = 65536
 def signature(info):
     return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
             info.st_size, info.st_mtime_ns, info.st_ctime_ns,
-            getattr(info, 'st_uid', None))
+            getattr(info, 'st_uid', None), getattr(info, 'st_birthtime_ns', None))
+
+
+def _cross_api_signature(info):
+    if os.name != 'nt':
+        return signature(info)
+    # Windows pathname stat can report creation time as ctime while fstat
+    # reports ChangeTime. Compare compatible fields only across APIs; each
+    # API's full signature (including ctime) must still remain stable below.
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+            info.st_size, info.st_mtime_ns, getattr(info, 'st_uid', None),
+            getattr(info, 'st_birthtime_ns', None))
 
 
 def bounded_digest(file, limit=MAX_CAPTURE_BYTES):
@@ -64,10 +75,11 @@ def snapshot(path, *, limit=MAX_CAPTURE_BYTES, expected=None, digest_callback=No
     copy = None
     try:
         before = os.fstat(source.fileno())
+        path_before = path.stat(follow_symlinks=False)
         if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1
                 or not 0 <= before.st_size <= limit
                 or (os.name == 'posix' and before.st_uid != os.geteuid())
-                or signature(path.stat(follow_symlinks=False)) != signature(before)):
+                or _cross_api_signature(path_before) != _cross_api_signature(before)):
             raise RunUnavailable('Unsafe protected file')
         root = Path('outputs/runs/artifact_delivery').absolute()
         if root.resolve() != root:
@@ -89,8 +101,11 @@ def snapshot(path, *, limit=MAX_CAPTURE_BYTES, expected=None, digest_callback=No
         checksum, size = (digest_callback(copy) if digest_callback else bounded_digest(copy, limit))
         if size != before.st_size or (expected is not None and (checksum, size) != expected):
             raise RunUnavailable('Protected file integrity mismatch')
-        if (path.resolve() != path or signature(os.fstat(source.fileno())) != signature(before)
-                or signature(path.stat(follow_symlinks=False)) != signature(before)):
+        after = os.fstat(source.fileno())
+        path_after = path.stat(follow_symlinks=False)
+        if (path.resolve() != path or signature(after) != signature(before)
+                or signature(path_after) != signature(path_before)
+                or _cross_api_signature(path_after) != _cross_api_signature(after)):
             raise RunUnavailable('Protected file changed during validation')
         copy.seek(0)
         result = copy

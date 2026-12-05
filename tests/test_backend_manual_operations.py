@@ -1,5 +1,6 @@
 """Protected manual HTTP lifecycle uses the actual sender with synthetic sessions."""
 import json
+import sys
 import httpx
 import pytest
 from orbitflow.backend.manual_operations import ManualOperations
@@ -43,6 +44,7 @@ def test_manual_preparation_is_secret_free_and_denials_do_not_execute(manual_ser
     assert fake[0]==[]
 
 
+@pytest.mark.skipif(sys.platform!='linux',reason='Manual execution uses Linux managed worker ownership')
 def test_manual_confirm_actual_executor_no_excel_and_no_replay(manual_service,fake,environment):
     service,admin=manual_service
     op=service.prepare(admin,INPUT,PASSWORD)
@@ -61,19 +63,29 @@ def test_manual_confirm_actual_executor_no_excel_and_no_replay(manual_service,fa
     assert PASSWORD not in stored+audit and INPUT[0]['commands'] not in stored+audit
 
 
-def test_manual_restart_becomes_unknown_and_lock_prevents_false_recovery(manual_service,environment):
+def test_manual_restart_becomes_unknown_and_lock_prevents_false_recovery(manual_service,environment,fake):
     service,admin=manual_service
     op=service.prepare(admin,INPUT,PASSWORD)
     identity=op['operation_id']
     with environment[0].transaction() as c:c.exec_driver_sql("UPDATE manual_operations SET state='running' WHERE operation_id=?",(identity,))
+    with environment[0].engine.connect() as c:
+        audit_before = c.exec_driver_sql('SELECT count(*) FROM audit_events').scalar_one()
+    events_before = service.events(admin,identity)
     with service._lease(identity):
         with pytest.raises(BlockingIOError):service.recover(admin,identity)
+        assert service.get(admin,identity)['state'] == 'running'
+        assert service.events(admin,identity) == events_before
+        with environment[0].engine.connect() as c:
+            assert c.exec_driver_sql('SELECT count(*) FROM audit_events').scalar_one() == audit_before
     service.recover_interrupted()
     assert service.get(admin,identity)['state']=='unknown'
     assert service.recover(admin,identity)['state']=='unknown'
+    assert [e['state'] for e in service.events(admin,identity)].count('unknown') == 1
+    assert fake[0] == []
     with pytest.raises(RunConflict):service.confirm(admin,identity,INPUT,PASSWORD,op['summary_digest'],apply=True)
 
 
+@pytest.mark.skipif(sys.platform!='linux',reason='Manual execution uses Linux managed worker ownership')
 def test_manual_cancel_during_command_prevents_next_command_and_save(manual_service,fake,monkeypatch):
     from orbitflow.configuration import manual
     service,admin=manual_service
@@ -89,6 +101,7 @@ def test_manual_cancel_during_command_prevents_next_command_and_save(manual_serv
     assert not [c for c in fake[0] if c[0]=='save']
 
 
+@pytest.mark.skipif(sys.platform!='linux',reason='Managed worker exclusion integration requires Linux')
 def test_manual_managed_worker_conflict_leaves_intent_unconsumed(manual_service,environment):
     from orbitflow.backend.worker import worker_ownership
     service,admin=manual_service
@@ -141,6 +154,7 @@ def test_manual_password_throttle_and_denial_audit(manual_service,environment,mo
         assert c.exec_driver_sql("SELECT count(*) FROM audit_events WHERE action='manual_authorization_throttled'").scalar_one()==1
 
 
+@pytest.mark.skipif(sys.platform!='linux',reason='Manual execution uses Linux managed worker ownership')
 def test_manual_protected_explicit_export_preserves_original_source(manual_service,fake,environment,tmp_path):
     from orbitflow.backend.run_exports import ExportService
     from orbitflow.backend.runs import RunRegistry

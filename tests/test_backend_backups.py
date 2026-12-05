@@ -54,7 +54,8 @@ def test_backup_job_metadata_download_audit_and_tamper(environment,monkeypatch,t
     run_scenario(scenario)
 
 
-def test_backup_download_denied_outside_root_symlink_hardlink_and_audit_failure(environment,tmp_path,monkeypatch):
+@pytest.mark.parametrize('case', ['portable', 'symlink'])
+def test_backup_download_denied_outside_root_symlink_hardlink_and_audit_failure(environment,tmp_path,monkeypatch,case):
     from orbitflow.backend.authorization import Administration
     import orbitflow.backend.backup_metadata as module
     from orbitflow.backend.backup_metadata import backup_capture
@@ -68,16 +69,30 @@ def test_backup_download_denied_outside_root_symlink_hardlink_and_audit_failure(
     item=backup_capture(ctx,file,NOW)
     assert service.publish('source',1,item)=='published'
     identity=service.saved(ctx.device_id)['items'][0]['backup_id']
+    if case == 'symlink':
+        original=file.read_bytes();file.unlink()
+        (tmp_path/'outside.txt').write_bytes(original)
+        try:
+            file.symlink_to(tmp_path/'outside.txt')
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                pytest.skip('Symlink construction unavailable: WinError 1314')
+            raise
+        with pytest.raises(RunUnavailable):service.download(admin,identity)
+        return
     viewer=Administration(db).put_user(admin,'viewer','viewer',password='fixture-password')['user_id']
     with pytest.raises(PermissionError):service.download(viewer,identity)
     import os
     os.link(file,root/'linked.txt')
     with pytest.raises(RunUnavailable):service.download(admin,identity)
     (root/'linked.txt').unlink()
-    original=file.read_bytes();file.unlink();file.symlink_to(tmp_path/'outside.txt')
-    (tmp_path/'outside.txt').write_bytes(original)
+    outside=tmp_path/'outside.txt';outside.write_bytes(file.read_bytes())
+    with db.transaction() as c:
+        c.exec_driver_sql('UPDATE configuration_backups SET path=? WHERE backup_id=?',(str(outside),identity))
     with pytest.raises(RunUnavailable):service.download(admin,identity)
-    file.unlink();file.write_bytes(original)
+    with db.transaction() as c:
+        c.exec_driver_sql('UPDATE configuration_backups SET path=? WHERE backup_id=?',(str(file),identity))
+    assert outside.read_bytes()==file.read_bytes()
     original_audit=module.audit
     monkeypatch.setattr(module,'audit',lambda *args:(_ for _ in ()).throw(OSError('private diagnostic')))
     with pytest.raises(OSError):service.download(admin,identity)

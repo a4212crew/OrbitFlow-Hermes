@@ -66,22 +66,52 @@ def test_authentication_admission_bounds_unknown_name_abuse(accounts,monkeypatch
     assert service._login_slots.acquire(blocking=False);service._login_slots.release()
 
 
-@pytest.mark.parametrize('kind',['fifo','symlink','hardlink','oversized','replacement'])
+@pytest.mark.parametrize('kind',['fifo','symlink','hardlink','oversized'])
 def test_export_rejects_unsafe_files_without_blocking(tmp_path,monkeypatch,kind):
     service=object.__new__(ExportService);service.root=tmp_path
     path=tmp_path/'report.xlsx';path.write_bytes(b'synthetic-report')
     row=dict(path=str(path),digest=hashlib.sha256(path.read_bytes()).hexdigest(),size_bytes=path.stat().st_size)
-    if kind=='fifo':path.unlink();os.mkfifo(path)
-    elif kind=='symlink':path.rename(tmp_path/'source');path.symlink_to(tmp_path/'source')
+    if kind=='fifo':
+        if not hasattr(os, 'mkfifo'):
+            pytest.skip('FIFO construction unavailable: os.mkfifo absent')
+        path.unlink();os.mkfifo(path)
+    elif kind=='symlink':
+        path.rename(tmp_path/'source')
+        try:
+            path.symlink_to(tmp_path/'source')
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                pytest.skip('Symlink construction unavailable: Windows privilege missing (WinError 1314)')
+            raise
     elif kind=='hardlink':os.link(path,tmp_path/'alias')
     elif kind=='oversized':
         with path.open('r+b') as file:file.truncate(MAX_EXPORT_BYTES+1)
-    else:
-        original=service._digest
-        def replace(file):
-            result=original(file);path.unlink();path.write_bytes(b'synthetic-report');return result
-        monkeypatch.setattr(service,'_digest',replace)
     with pytest.raises((RunUnavailable,OSError)):service._open(row)
+
+
+def test_export_real_replacement_distinguishes_os_sharing_from_detection(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    service = object.__new__(ExportService); service.root = tmp_path
+    path = tmp_path/'report.xlsx'; path.write_bytes(b'synthetic-report')
+    row = dict(path=str(path), digest=hashlib.sha256(path.read_bytes()).hexdigest(), size_bytes=path.stat().st_size)
+    original = service._digest; attempted = []
+
+    def replace(file):
+        result = original(file)
+        attempted.append(True)
+        path.unlink(); path.write_bytes(b'synthetic-report')
+        return result
+
+    monkeypatch.setattr(service, '_digest', replace)
+    if os.name == 'nt':
+        with pytest.raises(PermissionError) as error:
+            service._open(row)
+        assert error.value.winerror == 32  # OS sharing, not application detection.
+        assert path.read_bytes() == b'synthetic-report'
+    else:
+        with pytest.raises(RunUnavailable, match='Protected file changed during validation'):
+            service._open(row)
+    assert attempted == [True]
 
 
 @pytest.mark.parametrize('failure',['header','body','read','authorization','cancel','disconnect','success'])

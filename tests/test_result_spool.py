@@ -400,3 +400,125 @@ def test_append_cannot_be_retried_after_checkpoint_error(tmp_path, monkeypatch):
             with pytest.raises(RuntimeError, match='persistence failure'):
                 spool.append(DeviceOutcome(1, 'value'))
     assert len(list(spool.records())) == 1
+
+
+@pytest.mark.parametrize('initial', [b'', b'existing lock bytes'])
+def test_raw_lease_second_handle_contends_and_preserves_bytes(tmp_path, initial):
+    from orbitflow.result_spool import _lease
+    path = tmp_path/'raw'; path.mkdir()
+    lock = path/'.lock'; lock.write_bytes(initial)
+    with _lease(path):
+        with pytest.raises(BlockingIOError):
+            with _lease(path):
+                pytest.fail('Second handle acquired an owned lease')
+    assert lock.read_bytes() == initial
+    with _lease(path):
+        pass
+
+
+@pytest.mark.parametrize('initial', [b'', b'existing lock bytes'])
+def test_raw_lease_bounded_subprocess_exclusion_and_process_exit(tmp_path, initial):
+    import subprocess,sys,time
+    from orbitflow.result_spool import _lease
+    path=tmp_path/'raw';path.mkdir();(path/'.lock').write_bytes(initial)
+    probe = '''import sys
+from pathlib import Path
+from orbitflow.result_spool import _lease
+try:
+    with _lease(Path(sys.argv[1])): print('ACQUIRED')
+except BlockingIOError: print('BUSY')
+'''
+    with _lease(path):
+        result=subprocess.run([sys.executable,'-B','-c',probe,str(path)],capture_output=True,text=True,timeout=10)
+        assert result.returncode==0 and result.stdout.strip()=='BUSY',result.stderr
+    result=subprocess.run([sys.executable,'-B','-c',probe,str(path)],capture_output=True,text=True,timeout=10)
+    assert result.returncode==0 and result.stdout.strip()=='ACQUIRED',result.stderr
+    ready=tmp_path/'ready'
+    holder='''import sys,time
+from pathlib import Path
+from orbitflow.result_spool import _lease
+with _lease(Path(sys.argv[1])):
+    Path(sys.argv[2]).write_text('locked')
+    time.sleep(30)
+'''
+    child=subprocess.Popen([sys.executable,'-B','-c',holder,str(path),str(ready)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    try:
+        deadline=time.monotonic()+10
+        while not ready.exists() and child.poll() is None and time.monotonic()<deadline:time.sleep(0.02)
+        assert ready.exists() and child.poll() is None
+        with pytest.raises(BlockingIOError):
+            with _lease(path):pytest.fail('Child lease was not exclusive')
+    finally:
+        if child.poll() is None:child.terminate()
+        child.communicate(timeout=10)
+    with _lease(path):pass
+    assert (path/'.lock').read_bytes()==initial
+
+
+def test_public_lease_owner_thread_nesting_and_exception_release(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    spool=ResultSpool.create(tmp_path,'synthetic',0)
+    other=ResultSpool(spool.path)
+    def enter_same():
+        with spool.lease():pytest.fail('Other thread acquired owner instance')
+    with spool.lease():
+        with spool.lease():pass
+        with pytest.raises(BlockingIOError):
+            with other.lease():pytest.fail('Other instance acquired owner lease')
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with pytest.raises(RuntimeError,match='another thread'):pool.submit(enter_same).result(timeout=5)
+    primary=OSError('protected body failure')
+    with pytest.raises(OSError) as caught:
+        with spool.lease():raise primary
+    assert caught.value is primary and spool._lease_owner is None
+    with other.lease():pass
+
+
+@pytest.mark.parametrize('phase,number,native', [
+    ('open',13,None),('seek',13,None),('locking',9,None),('locking',22,None),
+    ('locking',5,None),('locking',13,5),('locking',13,33),('locking',13,None),
+    ('locking',None,None),('body',13,None)])
+def test_windows_lease_error_mapping_is_only_exact_lock_contention(tmp_path,monkeypatch,phase,number,native):
+    import os,errno
+    from pathlib import Path
+    from orbitflow.result_spool import _lease
+    if os.name!='nt':pytest.skip('Windows CRT locking error discrimination requires msvcrt')
+    import msvcrt
+    primary=OSError(number,'synthetic error')
+    if native is not None:primary.winerror=native
+    original_open=Path.open;original_lock=msvcrt.locking
+    opened=[];lock_calls=[];entered=[]
+    class Handle:
+        def __init__(self,file):self.file=file;self.fd=file.fileno()
+        def seek(self,*args):
+            if phase=='seek':raise primary
+            return self.file.seek(*args)
+        def read(self,*args):pytest.fail('Lease must not read before acquisition')
+        def write(self,*args):pytest.fail('Lease must not initialize a sentinel')
+        def fileno(self):return self.fd
+        def close(self):self.file.close()
+    def open_path(self,*args,**kwargs):
+        if phase=='open':raise primary
+        handle=Handle(original_open(self,*args,**kwargs));opened.append(handle);return handle
+    def locking(fd,mode,size):
+        lock_calls.append((mode,size))
+        if phase=='locking':raise primary
+        return original_lock(fd,mode,size)
+    monkeypatch.setattr(Path,'open',open_path)
+    monkeypatch.setattr(msvcrt,'locking',locking)
+    with pytest.raises(OSError) as caught:
+        with _lease(tmp_path):
+            entered.append(True)
+            raise primary
+    mapped=phase=='locking' and number==errno.EACCES and native in {None,33}
+    if mapped:
+        assert isinstance(caught.value,BlockingIOError) and caught.value.errno==errno.EACCES
+        assert caught.value.__cause__ is primary
+    else:assert caught.value is primary
+    assert entered==([True] if phase=='body' else [])
+    assert lock_calls==([] if phase in {'open','seek'} else [(msvcrt.LK_NBLCK,1)])
+    assert all(handle.file.closed for handle in opened)
+    for handle in opened:
+        with pytest.raises(OSError):os.fstat(handle.fd)
+    monkeypatch.undo()
+    with _lease(tmp_path):pass
