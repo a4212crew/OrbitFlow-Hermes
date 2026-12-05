@@ -8,7 +8,8 @@ from test_backend_mac_jobs import environment
 from test_backend_mac_projection import pipeline
 
 
-def test_artifact_ownership_scope_reconcile_tamper_and_cleanup(environment,tmp_path):
+@pytest.mark.parametrize('case', ['portable', 'symlink'])
+def test_artifact_ownership_scope_reconcile_tamper_and_cleanup(environment,tmp_path,case):
     from orbitflow.backend.run_cleanup import CleanupService
     db,_,_,admin,_,_=environment
     spool=ResultSpool.create(tmp_path/'runs','configuration_execution',0)
@@ -32,8 +33,14 @@ def test_artifact_ownership_scope_reconcile_tamper_and_cleanup(environment,tmp_p
     assert CleanupService(registry).preview(admin,[identity])['items'][0]['reason']=='protected'
     other=ResultSpool.create(tmp_path/'runs','configuration_execution',0)
     with pytest.raises(RunConflict):register_root(db,other,'backups',root)
-    (root/'linked.txt').symlink_to(root/'capture.txt')
-    with pytest.raises(RunUnavailable):service.reconcile(admin,identity)
+    if case == 'symlink':
+        try:
+            (root/'linked.txt').symlink_to(root/'capture.txt')
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                pytest.skip('Symlink construction unavailable: WinError 1314')
+            raise
+        with pytest.raises(RunUnavailable):service.reconcile(admin,identity)
 
 
 def test_artifact_http_cross_account_and_csrf_enforcement(environment,tmp_path):

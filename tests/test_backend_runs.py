@@ -72,7 +72,8 @@ def test_busy_lease_and_replay_admission_fail_without_mutation(environment):
     assert registry.replay(admin,run_id)['processed']==1
 
 
-def test_missing_outside_root_and_symlink_evidence_fail_closed(environment,tmp_path):
+@pytest.mark.parametrize('case', ['portable', 'symlink'])
+def test_missing_outside_root_and_symlink_evidence_fail_closed(environment,tmp_path,case):
     registry,result,run_id=completed(environment)
     db,state,connections,admin,jobs,app=environment
     assert RunRegistry(db,(tmp_path/'other',)).get(run_id)['availability']=='unavailable'
@@ -82,9 +83,15 @@ def test_missing_outside_root_and_symlink_evidence_fail_closed(environment,tmp_p
     original.rename(moved)
     try:
         assert registry.get(run_id)['availability']=='unavailable'
-        original.symlink_to(moved,target_is_directory=True)
-        assert registry.get(run_id)['availability']=='unavailable'
-        with pytest.raises(RunUnavailable):registry.replay(admin,run_id)
+        if case == 'symlink':
+            try:
+                original.symlink_to(moved,target_is_directory=True)
+            except OSError as error:
+                if getattr(error, 'winerror', None) == 1314:
+                    pytest.skip('Symlink construction unavailable: WinError 1314')
+                raise
+            assert registry.get(run_id)['availability']=='unavailable'
+            with pytest.raises(RunUnavailable):registry.replay(admin,run_id)
     finally:
         if original.is_symlink():original.unlink()
         moved.rename(original)

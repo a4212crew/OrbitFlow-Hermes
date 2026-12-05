@@ -145,7 +145,7 @@ class WorkbookTargets:
                 temporary = Path(name)
                 book.save(temporary)
                 self._validated(temporary)
-                with temporary.open('rb') as handle:
+                with temporary.open('r+b') as handle:
                     os.fsync(handle.fileno())
                 after = sha256(temporary.read_bytes()).hexdigest()
                 operation_id = str(uuid4())

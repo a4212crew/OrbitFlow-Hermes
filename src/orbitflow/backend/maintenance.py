@@ -66,7 +66,7 @@ def backup(database,root='outputs/backups/application'):
             source.backup(destination,pages=256,sleep=0.01)
             _check(destination)
         stage.chmod(0o600)
-        with stage.open('rb') as file:os.fsync(file.fileno())
+        with stage.open('r+b') as file:os.fsync(file.fileno())
         manifest=dict(format=1,operation_id=operation,created_at=datetime.now(timezone.utc).isoformat(),sha256=_digest(stage),size_bytes=stage.stat().st_size)
         os.link(stage,target)
         stage.unlink()
@@ -120,7 +120,7 @@ def restore(folder,destination):
                 c.exec_driver_sql("UPDATE manual_operations SET state='unknown',updated_at=? WHERE state IN ('awaiting_confirmation','running')",(datetime.now(timezone.utc).isoformat(),))
                 audit(c,'local_maintenance','database_restore_completed',manifest['operation_id'])
         finally:database.close()
-        with stage.open('rb') as file:os.fsync(file.fileno())
+        with stage.open('r+b') as file:os.fsync(file.fileno())
         # Same-directory hard link atomically refuses an existing destination.
         os.link(stage,destination)
         stage.unlink()

@@ -44,7 +44,8 @@ def test_export_download_retains_source_and_legitimate_duplicates(environment,ex
         assert c.exec_driver_sql("SELECT count(*) FROM audit_events WHERE action='run_export_downloaded'").scalar_one()==1
 
 
-def test_export_integrity_and_path_guards(environment,exports):
+@pytest.mark.parametrize('case', ['portable', 'symlink'])
+def test_export_integrity_and_path_guards(environment,exports,case):
     service,result,run_id=exports
     db,_,_,admin,_,_=environment
     exported=service.create(admin,run_id)
@@ -53,9 +54,17 @@ def test_export_integrity_and_path_guards(environment,exports):
     path.write_bytes(b'changed')
     with pytest.raises(RunUnavailable):service.download(admin,exported['export_id'])
     path.write_bytes(original)
-    moved=path.with_suffix('.moved');path.rename(moved);path.symlink_to(moved)
-    with pytest.raises(RunUnavailable):service.download(admin,exported['export_id'])
-    assert moved.read_bytes()==original
+    if case == 'symlink':
+        moved=path.with_suffix('.moved');path.rename(moved)
+        try:
+            path.symlink_to(moved)
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                pytest.skip('Symlink construction unavailable: WinError 1314')
+            raise
+        with pytest.raises(RunUnavailable):service.download(admin,exported['export_id'])
+        assert moved.read_bytes()==original
+        return
     with db.transaction() as c:c.exec_driver_sql('UPDATE run_exports SET path=? WHERE export_id=?',(str(path.parent.parent/'unrelated.xlsx'),exported['export_id']))
     with pytest.raises(RunUnavailable):service.download(admin,exported['export_id'])
 

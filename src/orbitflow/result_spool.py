@@ -5,6 +5,7 @@ The supplied sanitizer is applied recursively before anything is persisted.
 """
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
+import errno
 import json
 import logging
 import os
@@ -374,11 +375,14 @@ def _lease(path):
         handle.seek(0)
         if os.name == 'nt':
             import msvcrt
-            if not handle.read(1):
-                handle.write(b'0')
-                handle.flush()
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            # Byte-range locks may extend beyond EOF; do not read or write a
+            # sentinel before acquiring, since an existing owner locks it too.
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError as exc:
+                if exc.errno == errno.EACCES and getattr(exc, 'winerror', None) in {None, 33}:
+                    raise BlockingIOError(errno.EACCES, 'Spool lease is busy') from exc
+                raise
         else:
             import fcntl
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -106,11 +106,120 @@ def test_actual_asgi_protected_stream_stops_at_revocation(delivery,kind,mode,bou
     assert opened and all(f.closed for f in opened)
 
 
-@pytest.mark.parametrize('mutation',['growth','replace','content','truncate'])
+@pytest.mark.parametrize('rewritten', [False, True])
+def test_snapshot_ordinary_and_rewritten_files_preserve_exact_bytes(tmp_path, monkeypatch, rewritten):
+    import time
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / 'capture.txt'
+    path.write_bytes(b'initial bytes')
+    if rewritten:
+        time.sleep(0.02)
+        path.write_bytes(b'rewritten capture')
+    data = path.read_bytes()
+    expected = hashlib.sha256(data).hexdigest(), len(data)
+    file, checksum, size = snapshot(path, expected=expected)
+    with file:
+        assert file.read() == data
+        assert (checksum, size) == expected
+
+
+def test_snapshot_cross_api_ctime_is_not_same_api_temporal_change(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from orbitflow.backend import protected_files as files
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / 'capture.txt'
+    path.write_bytes(b'unchanged capture')
+    original = files.os.fstat
+    calls = []
+
+    def fstat(descriptor):
+        info = original(descriptor)
+        values = {name: getattr(info, name) for name in dir(info) if name.startswith('st_')}
+        values['st_ctime_ns'] += 1000000000
+        calls.append(descriptor)
+        return SimpleNamespace(**values)
+
+    monkeypatch.setattr(files.os, 'fstat', fstat)
+    if os.name == 'nt':
+        file, checksum, size = snapshot(path)
+        with file:
+            assert file.read() == b'unchanged capture'
+            assert (checksum, size) == (hashlib.sha256(b'unchanged capture').hexdigest(), 17)
+        assert len(calls) == 2
+    else:
+        with pytest.raises(RunUnavailable, match='Unsafe protected file'):
+            snapshot(path)
+        assert calls
+
+
+@pytest.mark.parametrize('api', ['descriptor', 'pathname'])
+@pytest.mark.parametrize('field', ['st_ctime_ns', 'st_ino'])
+def test_snapshot_rejects_same_api_temporal_or_identity_change(tmp_path, monkeypatch, api, field):
+    from types import SimpleNamespace
+    from orbitflow.backend import protected_files as files
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path/'capture.txt'; path.write_bytes(b'unchanged capture')
+    changed = []; observed = []
+    original_read = files._read
+    original_fstat = files.os.fstat
+    original_stat = Path.stat
+
+    def altered(info):
+        if not changed:
+            return info
+        values = {name: getattr(info, name) for name in dir(info) if name.startswith('st_')}
+        values[field] += 1
+        observed.append(True)
+        return SimpleNamespace(**values)
+
+    def fstat(descriptor):
+        return altered(original_fstat(descriptor))
+
+    def path_stat(self, *args, **kwargs):
+        info = original_stat(self, *args, **kwargs)
+        return altered(info) if self == path else info
+
+    def read(file, count):
+        changed.append(True)
+        return original_read(file, count)
+
+    if api == 'descriptor':
+        monkeypatch.setattr(files.os, 'fstat', fstat)
+    else:
+        monkeypatch.setattr(Path, 'stat', path_stat)
+    monkeypatch.setattr(files, '_read', read)
+    with pytest.raises(RunUnavailable, match='Protected file changed during validation'):
+        snapshot(path)
+    assert changed and observed
+
+
+@pytest.mark.parametrize('field', ['st_ino', 'st_size', 'st_mtime_ns'])
+def test_snapshot_rejects_initial_cross_api_identity_or_content_mismatch(tmp_path, monkeypatch, field):
+    from types import SimpleNamespace
+    from orbitflow.backend import protected_files as files
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path/'capture.txt'; path.write_bytes(b'unchanged capture')
+    original = files.os.fstat; observed = []
+
+    def fstat(descriptor):
+        info = original(descriptor)
+        values = {name: getattr(info, name) for name in dir(info) if name.startswith('st_')}
+        values[field] += 1
+        observed.append(True)
+        return SimpleNamespace(**values)
+
+    monkeypatch.setattr(files.os, 'fstat', fstat)
+    with pytest.raises(RunUnavailable, match='Unsafe protected file'):
+        snapshot(path)
+    assert observed
+
+
+@pytest.mark.parametrize('mutation',['growth','content','truncate','restored_mtime'])
 def test_descriptor_validation_rejects_concurrent_mutation(tmp_path,monkeypatch,mutation):
     from orbitflow.backend import protected_files as module
     monkeypatch.chdir(tmp_path)
     path=tmp_path/'capture.txt';path.write_bytes(b'a'*100)
+    before = path.stat()
     original=module._read;changed=[]
     def read(file,count):
         block=original(file,count)
@@ -118,23 +227,76 @@ def test_descriptor_validation_rejects_concurrent_mutation(tmp_path,monkeypatch,
             changed.append(True)
             if mutation=='growth':
                 with path.open('ab') as f:f.write(b'extra')
-            elif mutation=='replace':
-                path.unlink();path.write_bytes(b'a'*100)
+            elif mutation=='restored_mtime':
+                import time
+                temporal_before = os.fstat(file.fileno())
+                time.sleep(0.02)
+                path.write_bytes(b'b'*100)
+                os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+                temporal_after = os.fstat(file.fileno())
+                assert temporal_after.st_size == temporal_before.st_size
+                assert temporal_after.st_mtime_ns == temporal_before.st_mtime_ns
+                assert temporal_after.st_ctime_ns != temporal_before.st_ctime_ns
             elif mutation=='content':path.write_bytes(b'b'*100)
             else:path.write_bytes(b'a')
         return block
     monkeypatch.setattr(module,'_read',read)
-    with pytest.raises(RunUnavailable):snapshot(path,limit=100)
+    with pytest.raises(RunUnavailable, match='Protected file (changed|grew) during validation'):
+        snapshot(path,limit=100)
+    assert changed == [True]
 
 
-@pytest.mark.parametrize('unsafe',['fifo','symlink','hardlink','oversized','owner'])
+def test_open_file_replacement_is_os_blocked_or_application_rejected(tmp_path, monkeypatch):
+    from orbitflow.backend import protected_files as files
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / 'capture.txt'; path.write_bytes(b'a' * 100)
+    original = files._read
+    attempted = []; blocked = []
+
+    def read(file, count):
+        block = original(file, count)
+        if not attempted:
+            attempted.append(True)
+            if os.name == 'nt':
+                with pytest.raises(PermissionError) as error:
+                    path.unlink()
+                assert error.value.winerror == 32
+                blocked.append(True)
+            else:
+                path.unlink(); path.write_bytes(b'a' * 100)
+        return block
+
+    monkeypatch.setattr(files, '_read', read)
+    if os.name == 'nt':
+        file, checksum, size = snapshot(path)
+        with file:
+            assert file.read() == b'a' * 100 and size == 100
+            assert checksum == hashlib.sha256(b'a' * 100).hexdigest()
+        assert blocked == [True]  # OS sharing, not application replacement detection.
+    else:
+        with pytest.raises(RunUnavailable, match='Protected file changed during validation'):
+            snapshot(path)
+    assert attempted == [True]
+
+
+@pytest.mark.parametrize('unsafe',['fifo','symlink','symlink_ancestor','hardlink','oversized','owner'])
 def test_descriptor_validation_rejects_unsafe_input(tmp_path,monkeypatch,unsafe):
     from orbitflow.backend import protected_files as module
     monkeypatch.chdir(tmp_path);path=tmp_path/'capture.txt';path.write_bytes(b'test')
     if unsafe=='fifo':
-        if not hasattr(os,'mkfifo'):pytest.skip('POSIX FIFO test')
+        if not hasattr(os,'mkfifo'):pytest.skip('FIFO construction unavailable: os.mkfifo absent')
         path.unlink();os.mkfifo(path)
-    elif unsafe=='symlink':path.rename(tmp_path/'original');path.symlink_to(tmp_path/'original')
+    elif unsafe in {'symlink', 'symlink_ancestor'}:
+        try:
+            if unsafe == 'symlink':
+                path.rename(tmp_path/'original');path.symlink_to(tmp_path/'original')
+            else:
+                (tmp_path/'linked').symlink_to(tmp_path, target_is_directory=True)
+                path = tmp_path/'linked'/'capture.txt'
+        except OSError as error:
+            if getattr(error, 'winerror', None) == 1314:
+                pytest.skip('Symlink construction unavailable: Windows privilege missing (WinError 1314)')
+            raise
     elif unsafe=='hardlink':os.link(path,tmp_path/'alias')
     elif unsafe=='oversized':path.write_bytes(b'x'*9)
     else:
@@ -249,7 +411,7 @@ def test_continuous_growth_has_fixed_read_budget(tmp_path,monkeypatch):
         return original(file,count)
     monkeypatch.setattr(files,'_read',growing)
     with pytest.raises(RunUnavailable):snapshot(path,limit=100)
-    assert sum(requested)<=101 and len(requested)<=2
+    assert requested and sum(requested)<=101 and len(requested)<=2
 
 
 def test_source_and_private_copy_close_on_io_failure(tmp_path,monkeypatch):

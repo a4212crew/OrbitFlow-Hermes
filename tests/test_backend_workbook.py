@@ -41,6 +41,58 @@ def test_empty_bootstrap_delete_last_target_and_preserve_other_sheets(targets):
     assert targets.addresses() == ['192.0.2.2']
 
 
+def test_save_update_delete_flush_valid_workbooks_before_publication(targets, monkeypatch):
+    from orbitflow.backend import workbook
+    import os
+    import stat
+    original = workbook.os.fsync
+    flushed = []
+
+    def flush(descriptor):
+        if stat.S_ISREG(os.fstat(descriptor).st_mode):
+            original(descriptor)  # Exercise the real platform flush, not a mock success.
+            flushed.append(os.fstat(descriptor).st_size)
+        else:
+            original(descriptor)
+
+    monkeypatch.setattr(workbook.os, 'fsync', flush)
+    targets.put('admin', '192.0.2.1', 'fixture-user', 'fixture-password')
+    targets.put('admin', '192.0.2.1', 'updated-user', 'updated-password')
+    assert load_targets(targets.path)[0]['username'] == 'updated-user'
+    targets.delete('admin', '192.0.2.1')
+    assert targets.addresses() == []
+    assert len(flushed) == 3 and all(size > 0 for size in flushed)
+    with targets.database.engine.connect() as connection:
+        assert connection.exec_driver_sql("SELECT count(*) FROM workbook_operations WHERE state='completed'").scalar_one() == 3
+
+
+def test_flush_failure_preserves_bytes_without_intent_or_replacement(targets, monkeypatch):
+    from orbitflow.backend import workbook
+    targets.put('admin', '192.0.2.1', 'fixture-user', 'fixture-password')
+    before = targets.path.read_bytes()
+    with targets.database.engine.connect() as connection:
+        operations = connection.exec_driver_sql('SELECT count(*) FROM workbook_operations').scalar_one()
+        events = connection.exec_driver_sql('SELECT count(*) FROM audit_events').scalar_one()
+    calls = []
+
+    def fail(descriptor):
+        calls.append(descriptor)
+        raise OSError('synthetic flush failure')
+
+    def replace(*args):
+        pytest.fail('Replacement must not follow a failed flush')
+
+    monkeypatch.setattr(workbook.os, 'fsync', fail)
+    monkeypatch.setattr(workbook.os, 'replace', replace)
+    with pytest.raises(OSError, match='synthetic flush failure'):
+        targets.delete('admin', '192.0.2.1')
+    assert len(calls) == 1 and targets.path.read_bytes() == before
+    assert not list(targets.path.parent.glob('.targets-*.xlsx'))
+    with targets.database.engine.connect() as connection:
+        assert connection.exec_driver_sql('SELECT count(*) FROM workbook_operations').scalar_one() == operations
+        assert connection.exec_driver_sql('SELECT count(*) FROM audit_events').scalar_one() == events
+
+
 def test_delete_audit_failure_preserves_workbook_and_membership(targets):
     targets.put('admin', '192.0.2.1', 'fixture-user', 'fixture-password')
     before = targets.path.read_bytes()
