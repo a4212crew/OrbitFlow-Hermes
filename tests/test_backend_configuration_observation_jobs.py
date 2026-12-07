@@ -116,6 +116,8 @@ def test_early_empty_development_schema_upgrades_without_resetting_drafts(observ
         c.exec_driver_sql('DROP TABLE configuration_observation_events')
         c.exec_driver_sql('ALTER TABLE configuration_observation_jobs DROP COLUMN requested')
         for later in ('protected_artifacts','protected_artifact_roots','configuration_backup_attempts','legacy_approval_operations','legacy_configuration_plans','manual_operation_events','manual_operations','compliance_assessments','configuration_backups'):c.exec_driver_sql('DROP TABLE '+later)
+        from test_unms_sync import remove_empty_unms_tables_for_historical_fixture
+        remove_empty_unms_tables_for_historical_fixture(c)
         c.exec_driver_sql("UPDATE alembic_version SET version_num='0018_configuration_observation_jobs'")
     service.database.initialize()
     job=service.submit(admin,draft['draft_id'],1)
@@ -132,6 +134,8 @@ def test_forward_normalization_preserves_durable_receipts_and_events(observation
     events=service.events(admin,accepted['job_id'])
     with service.database.transaction() as c:
         for later in ('protected_artifacts','protected_artifact_roots','configuration_backup_attempts','legacy_approval_operations','legacy_configuration_plans','manual_operation_events','manual_operations','compliance_assessments','configuration_backups'):c.exec_driver_sql('DROP TABLE '+later)
+        from test_unms_sync import remove_empty_unms_tables_for_historical_fixture
+        remove_empty_unms_tables_for_historical_fixture(c)
         c.exec_driver_sql("UPDATE alembic_version SET version_num='0018_configuration_observation_jobs'")
     service.database.initialize()
     assert service.get(admin,accepted['job_id'])==before

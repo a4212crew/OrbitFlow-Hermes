@@ -1372,3 +1372,9 @@ scope corrected. See the final readiness/tracker entries; they supersede older
 pending statements. Changes remain uncommitted/unpushed; draft PR171 is unmerged.
 Owner install/Windows/ACL/systemd/TLS/proxy/Teleport/lab/actual DR stay pending;
 no production readiness, controller work or GitHub CI certification is claimed.
+
+## T005 UNMS inventory synchronization — uncommitted development build
+
+Task ORBITFLOW-HERMES-T005-P01 r1 adds reusable secret/provider and UNMS client services, supervised temporary SQLite collection, coverage/reference/drift validation, v1.2.0 classifications, additive migration0026, atomic source-generation promotion with history/presence and fixed-query administrative CLI. Existing physical observations/manual data are preserved. Missing records use exactly No longer Available in UNMS only after qualified complete promotion. No interactive-menu/API/UI/scheduler or Teleport-worker expansion.
+
+Builder focused evidence is available, but full regressions, supplementary CLI probe, documentation-integrated tests and Captain America acceptance are pending. Live helper compatibility, private live-storage qualification, exhaustive controller coverage and production readiness are NOT VERIFIED. Pilot approval excludes production DB changes. This is worktree functionality, not merged-main delivery. See [UNMS guide](user_manual/unms-sync.md).

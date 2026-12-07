@@ -74,3 +74,5 @@ For the configuration-v2 module, ensure the package is installed or `src` is in 
 - [Run processing, SQLite recovery and stage timing](run-processing.md)
 
 - [Backend administration (Issue #170; implemented in unmerged PR #171)](backend-administration.md)
+
+- [UNMS inventory synchronization](unms-sync.md): separate local administrative collect/preview/promote/query CLI, Bitwarden helper bridge and explicit live-qualification gates; final integrated acceptance pending.

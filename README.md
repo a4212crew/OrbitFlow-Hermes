@@ -918,3 +918,7 @@ Start with the [independent API client guide](docs/operations/api/backend-v1.md)
 [OpenAPI](docs/operations/api/openapi-foundation.json),
 [operator administration](docs/user_manual/backend-administration.md) and
 [acceptance/PR-readiness report](docs/architecture/issue-170-pr-readiness.md).
+
+## UNMS controller inventory synchronization (T005)
+
+The separate local-admin [UNMS synchronization guide](docs/user_manual/unms-sync.md) covers reusable Bitwarden retrieval, controller collection into temporary SQLite, normalized atomic promotion and read-only inventory queries. This uncommitted task build is awaiting final integrated tests and independent acceptance; live coverage/private storage/production readiness are NOT VERIFIED. It does not require Teleport, change devices, add a web UI, or enable production promotion under pilot approval.

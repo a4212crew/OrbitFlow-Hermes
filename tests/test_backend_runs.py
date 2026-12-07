@@ -224,6 +224,8 @@ def test_0012_catalog_upgrade_preserves_provenance_and_history(environment):
         c.exec_driver_sql('ALTER TABLE old_runs RENAME TO retained_runs')
         c.exec_driver_sql('CREATE INDEX retained_runs_history ON retained_runs(created_at,run_id)')
         for later in ('protected_artifacts','protected_artifact_roots','configuration_backup_attempts','legacy_approval_operations','legacy_configuration_plans','manual_operation_events','manual_operations','compliance_assessments','configuration_backups'):c.exec_driver_sql('DROP TABLE '+later)
+        from test_unms_sync import remove_empty_unms_tables_for_historical_fixture
+        remove_empty_unms_tables_for_historical_fixture(c)
         c.exec_driver_sql("UPDATE alembic_version SET version_num='0012_retained_runs'")
     db.initialize()
     assert registry.get(run_id)==before
