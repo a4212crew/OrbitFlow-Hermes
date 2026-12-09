@@ -188,9 +188,14 @@ class Console:
         save_profile(settings, self.profile)
         self.write('Manual authorization password updated.')
 
+    def credentials_menu(self):
+        from orbitflow.secrets.console import CredentialsConsole
+        CredentialsConsole(self).menu()
+
     def environment_menu(self):
         self.submenu('Environment Setting', [('Edit environment profile', self.setup),
-                     ('Set/change manual authorization password', self.manual_password)])
+                     ('Set/change manual authorization password', self.manual_password),
+                     ('Credentials & integrations', self.credentials_menu)])
 
     def manual_template(self):
         from orbitflow.configuration.manual import create_template

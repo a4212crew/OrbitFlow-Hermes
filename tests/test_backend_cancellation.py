@@ -78,6 +78,8 @@ def test_cancel_authorization_audit_rollback_and_migration_preserve_children(env
         c.exec_driver_sql('DROP TABLE configuration_operations')
         c.exec_driver_sql('DROP TABLE job_cancellations')
         for later in ('protected_artifacts','protected_artifact_roots','configuration_backup_attempts','legacy_approval_operations','legacy_configuration_plans','manual_operation_events','manual_operations','compliance_assessments','configuration_backups'):c.exec_driver_sql('DROP TABLE '+later)
+        from test_unms_sync import remove_empty_unms_tables_for_historical_fixture
+        remove_empty_unms_tables_for_historical_fixture(c)
         c.exec_driver_sql("UPDATE alembic_version SET version_num='0014_configuration_plans'")
     db.initialize()
     assert jobs.get(job)==before and jobs.events(job)==events

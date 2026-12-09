@@ -139,3 +139,10 @@ Issue #117 [revision handoff history](operations/issue-117-revision-handoff.md):
 - [Offline backup failure recovery API](user_manual/device-configuration-backup.md#offline-failure-report-recovery) — regenerate retained safe failure metadata without device access.
 
 - [Run processing, SQLite recovery and stage timing](user_manual/run-processing.md)
+
+## UNMS source inventory (T005 development build)
+
+- [UNMS administrator guide](user_manual/unms-sync.md): actual local CLI, credential-provider dependency, temporary SQLite, normalized publication, read queries and qualification gates.
+- [UNMS integration architecture](integrations/unms-sync.md): reusable module boundaries and source-identity/presence semantics.
+
+Uncommitted implementation; final integrated acceptance and live completeness/private-storage qualification remain pending. No production-readiness claim.

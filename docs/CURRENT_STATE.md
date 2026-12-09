@@ -1372,3 +1372,11 @@ scope corrected. See the final readiness/tracker entries; they supersede older
 pending statements. Changes remain uncommitted/unpushed; draft PR171 is unmerged.
 Owner install/Windows/ACL/systemd/TLS/proxy/Teleport/lab/actual DR stay pending;
 no production readiness, controller work or GitHub CI certification is claimed.
+
+## T005 r2 — product-owned credentials and UNMS synchronization
+
+ORBITFLOW-HERMES-T005-P01 r2 extends the existing T005 branch / draft PR #4. Environment Setting → Credentials & integrations configures protected nonsecret bindings and explicit Windows Credential Manager/Linux SecretService bootstrap storage. The optional read-only Bitwarden SDK provider replaces the collection runtime's dependency on Hermes helper/enrollment. UNMS uses source JSON v2 and the existing separate collect/preview/promote/query CLI; legacy helper collection requires explicit migration. No Device Inventory UNMS submenu, scheduler, service rewrite or web expansion.
+
+Atomic source inventory promotion, CAS/idempotency/audit, offline/unlinked/empty/unused inventory, physical/manual identity separation and exact No longer Available in UNMS history behavior remain. Only qualified complete generations may promote or mark absence. The [canonical UNMS guide](user_manual/unms-sync.md) supersedes older pending-probe/uncommitted/helper-only descriptions in historical logs.
+
+Corrected pre-documentation affected checks: Captain independently observed Windows365passed6capability-skips and Ubuntu26.10container369passed2Windows-only-skips, zero failures/errors. Real SecretService sentinel and POSIX-private-path spawned fake-data lifecycle passed in the container, without host mounts/external test networking. No Windows ACL changes were made. These snapshots are not final integrated/full-suite acceptance or native Ubuntu kernel/desktop/service certification. Windows native private-path lifecycle on current shared scratch, live SDK/vault/UNMS coverage and production readiness remain NOT VERIFIED. Review exact execution evidence for later acceptance/publication status; main/merge/deployment are separate actions.

@@ -918,3 +918,9 @@ Start with the [independent API client guide](docs/operations/api/backend-v1.md)
 [OpenAPI](docs/operations/api/openapi-foundation.json),
 [operator administration](docs/user_manual/backend-administration.md) and
 [acceptance/PR-readiness report](docs/architecture/issue-170-pr-readiness.md).
+
+## UNMS controller inventory synchronization (T005)
+
+The same T005 / draft PR #4 now includes an OrbitFlow-owned optional Bitwarden SDK provider and **Environment Setting → Credentials & integrations**. Each user configures their authorized machine-token connection in an explicit native OS store; runtime collection no longer depends on Hermes's helper/enrollment. See the [UNMS administrator guide](docs/user_manual/unms-sync.md) for Windows and Ubuntu setup, source JSON v2, commands, migration and recovery.
+
+The separate on-demand UNMS CLI collects temporary SQLite inventory and gates normalized atomic application-DB promotion on qualified coverage/consistency. It preserves offline/unlinked inventory, history and manual fields. Ubuntu 26.10 Docker tests are container-userland evidence, not native desktop/kernel certification; shared Windows scratch still cannot qualify the native private-path lifecycle. Real vault/controller completeness and production readiness remain NOT VERIFIED. No scheduler, Device Inventory UNMS submenu, web UI/API, device changes or pilot production promotion is implied. Independent acceptance is recorded against exact builds.
