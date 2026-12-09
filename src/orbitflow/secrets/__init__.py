@@ -8,6 +8,21 @@ class SecretError(Exception):
     """A fixed, sanitized provider failure; never wrap backend exception text."""
 
 
+PUBLIC_CODES = frozenset({'operation-failed', 'migration-required', 'dependency-missing',
+    'sdk-unavailable', 'access-failed', 'schema-invalid', 'selector-missing', 'selector-ambiguous',
+    'identity-mismatch', 'value-invalid', 'bindings-invalid', 'bindings-unavailable',
+    'binding-missing', 'binding-unsupported', 'bootstrap-session-unavailable',
+    'bootstrap-dependency-missing', 'bootstrap-unavailable', 'bootstrap-locked',
+    'bootstrap-platform-unsupported', 'bootstrap-invalid', 'bootstrap-write-failed',
+    'bootstrap-remove-failed'})
+
+
+def public_code(error):
+    """Never transport exception bodies; return one known literal or the generic code."""
+    candidate = str(error).split(':', 1)[0]
+    return candidate if candidate in PUBLIC_CODES else 'operation-failed'
+
+
 @dataclass(frozen=True)
 class SecretSelector:
     name: str | None = None
@@ -61,5 +76,7 @@ class Registration:
             if not isinstance(value, SecretValue):
                 raise SecretError('Invalid provider result')
             return value
-        except Exception:
-            raise SecretError('Registered secret retrieval failed') from None
+        except Exception as error:
+            code = public_code(error)
+            message = 'Registered secret retrieval failed' if code == 'operation-failed' else code
+            raise SecretError(message) from None

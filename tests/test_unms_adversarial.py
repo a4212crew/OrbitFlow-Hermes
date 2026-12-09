@@ -23,13 +23,48 @@ def test_windows_acl_policy_synthetic_not_live_qualification(sddl, accepted):
             check_sddl(sddl, 'S-1-5-21-1')
 
 
+@pytest.mark.skipif(os.name != 'nt', reason='Native Windows ACL inspection requires WinAPI; POSIX permissions tested separately')
 def test_actual_current_synthetic_root_not_misrepresented_as_private(tmp_path):
-    from orbitflow.integrations.unms.privacy import _windows_descriptor, check_sddl, StageError
+    from orbitflow.integrations.unms.privacy import _windows_descriptor, check_sddl, private_path, StageError
+    # Inspect, never alter ACLs. WinAPI inspection errors must fail this test.
+    # The actual host may have either a qualified or an unqualified scratch ACL;
+    # neither outcome implies permission to store real data in this fixture.
     descriptor, sid = _windows_descriptor(tmp_path)
-    # This environment was observed to grant CodexSandboxUsers read access.
-    # Inspect, never alter it. No real topology or credentials are stored here.
-    with pytest.raises(StageError):
+    try:
         check_sddl(descriptor, sid)
+    except StageError:
+        with pytest.raises(StageError, match='private storage unqualified'):
+            private_path(tmp_path)
+    else:
+        assert private_path(tmp_path) == tmp_path
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='Native POSIX owner/mode checks; Windows ACL inspection tested separately')
+def test_posix_new_owned_0700_directory_is_private(tmp_path):
+    import stat
+    from orbitflow.integrations.unms.privacy import private_path
+    directory = tmp_path / 'owned-private'
+    directory.mkdir(mode=0o700)
+    assert directory.stat().st_uid == os.geteuid()
+    assert stat.S_IMODE(directory.stat().st_mode) == 0o700
+    assert private_path(directory) == directory
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='Native POSIX permission rejection; Windows ACL policy tested separately')
+@pytest.mark.parametrize('mode', [0o750, 0o705, 0o777])
+def test_posix_new_owned_broad_permissions_are_not_private(tmp_path, mode):
+    from orbitflow.integrations.unms.privacy import private_path, StageError
+    directory = tmp_path / 'owned-broad'
+    directory.mkdir(mode=0o700)
+    assert directory.stat().st_uid == os.geteuid()
+    try:
+        # Change only this newly owned synthetic directory, never host ACLs or
+        # existing paths. Explicit chmod makes the case independent of umask.
+        directory.chmod(mode)
+        with pytest.raises(StageError, match='private storage unqualified'):
+            private_path(directory)
+    finally:
+        directory.chmod(0o700)
 
 
 def test_http_rejects_wire_debug_and_does_not_accept_cookies(monkeypatch):

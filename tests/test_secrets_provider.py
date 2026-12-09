@@ -1,6 +1,7 @@
 """Synthetic-only secret provider contracts; never invoke enrolled vault."""
 import json
 import pickle
+import os
 
 import pytest
 
@@ -48,6 +49,7 @@ def test_registration_sanitizes_provider_failure():
     assert caught.value.__suppress_context__
 
 
+@pytest.mark.skipif(os.name != 'nt', reason='Legacy Windows-only helper byte-integrity fixture; distinct Linux fail-closed coverage below')
 def test_windows_adapter_trusted_bytes_missing_hash_and_rotation(tmp_path):
     import hashlib
     from orbitflow.secrets import SecretError, SecretSelector
@@ -77,3 +79,14 @@ def test_selector_does_not_normalize_names_or_uuid():
     assert SecretSelector(name=' unms-main ').name == ' unms-main '
     original = 'ABCDEF12-ABCD-1234-ABCD-123456789012'
     assert SecretSelector(secret_id=original).secret_id == original
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='Native Linux/POSIX legacy helper rejection; Windows success tested separately')
+def test_legacy_helper_rejected_on_linux_without_reading_bytes(tmp_path):
+    from orbitflow.secrets import SecretError, SecretSelector
+    from orbitflow.secrets.windows import WindowsBotVaultProvider
+    path = tmp_path / 'never-created-helper.py'
+    provider = WindowsBotVaultProvider(path, '0' * 64, 'synthetic-project')
+    with pytest.raises(SecretError, match='unavailable'):
+        provider.get_secret(SecretSelector(name='literal'))
+    assert not path.exists()

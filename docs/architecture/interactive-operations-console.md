@@ -82,3 +82,12 @@ MAC Address Lookup: Search MAC Address; List All MAC Addresses; Back. No collect
 
 
 Issue #156 approved design: [separate Manual Configuration](configuration/manual-configuration.md) supersedes legacy offline Manual CLI for new input generation only. Legacy plans remain offline/non-executable; predefined partial-save behavior is unchanged. The new optional profile password-hash section and success-only per-row save are implemented on this branch with synthetic deterministic tests; owner-operated live validation remains pending. Historical evidence above is retained.
+
+
+## T005 r2: product-owned credential setup extension
+
+Environment Setting now additionally delegates Credentials & integrations to `secrets.console` and `secrets.administration`, independent of Teleport profile/session validation. Closed Teleport configuration remains unchanged; protected versioned nonsecret bindings live in sibling secret-bindings.toml. Optional SDK/native-store imports do not block bare console help or unrelated workflows.
+
+The menu configures read-only Bitwarden SDK connections and exact UNMS bindings, hidden enrollment/versioned replacement, masked status, confirmed supervised read-only tests and separately confirmed local removals. Explicit current-user Windows Credential Manager and Linux SecretService replace the runtime's external Hermes helper dependency. No master-password capture, implicit backend/plaintext fallback, remote vault mutation, OS provisioning or credential values in configuration/IPC/logs. App registration does not establish upstream least privilege or OS sandboxing.
+
+Atomic metadata replacement and native credential versions are separate resources: keep prior versions and distinguish precommit failure, committed-before-interruption and unknown state rather than inventing distributed rollback. Full operational contracts and per-platform prerequisites are in the [canonical UNMS guide](../user_manual/unms-sync.md). This request explicitly integrates credential setup only; the UNMS administrative CLI remains separate, without an additional Device Inventory submenu, scheduler, web API/UI or worker rewrite. Synthetic/native-store container evidence is not production or native desktop/kernel certification.

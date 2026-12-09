@@ -5,7 +5,9 @@ IPC contains only fixed heartbeats and sanitized summaries, never credentials.
 """
 from contextlib import contextmanager
 import multiprocessing
+import math
 import os
+import sys
 from pathlib import Path
 import threading
 import time
@@ -94,6 +96,14 @@ def _child_environment():
     with _spawn_lock:
         previous = dict(os.environ)
         clean = {k: v for k, v in previous.items() if k.upper() in keep}
+        if sys.platform == 'linux':
+            from orbitflow.secrets.bootstrap import session_environment, StoreError
+            try:
+                clean.update(session_environment())
+            except StoreError:
+                # Synthetic/offline targets do not need a credential session.
+                # SecretService revalidates and fails closed in the consuming child.
+                pass
         clean['PYTHONNOUSERSITE'] = '1'
         clean['PYTHONPATH'] = str(Path(__file__).parents[3])
         try:
@@ -111,9 +121,10 @@ def _entry(target, connection, arguments, memory_bytes):
             import resource
             resource.setrlimit(resource.RLIMIT_AS, (memory_bytes, memory_bytes))
         target(connection, *arguments)
-    except BaseException:
+    except BaseException as error:
         try:
-            connection.send(('error', None))
+            from orbitflow.secrets import public_code
+            connection.send(('error', public_code(error)))
         except (OSError, EOFError):
             pass
     finally:
@@ -156,11 +167,16 @@ def _windows_job(process, memory_bytes):
     return lambda: kernel.CloseHandle(job)
 
 
-def supervise(target, arguments, *, request_seconds=60, run_seconds=5400, memory_bytes=1024**3):
+def supervise(target, arguments, *, startup_seconds=60, request_seconds=60, run_seconds=5400, memory_bytes=1024**3):
+    if (not isinstance(startup_seconds, (int, float)) or not math.isfinite(startup_seconds)
+            or not 0 < startup_seconds <= 60):
+        raise CollectionError('invalid startup budget')
     context = multiprocessing.get_context('spawn')
     parent, child = context.Pipe(duplex=False)
     process = context.Process(target=_entry, args=(target, child, arguments, memory_bytes), daemon=False)
     deadline = time.monotonic() + run_seconds
+    startup_deadline = time.monotonic() + startup_seconds
+    ready = False
     outstanding = None
     result = None
     close_job = lambda: None
@@ -172,6 +188,8 @@ def supervise(target, arguments, *, request_seconds=60, run_seconds=5400, memory
         child.close()
         while True:
             now = time.monotonic()
+            if not ready and now >= startup_deadline:
+                raise CollectionError('collector startup deadline exceeded')
             if now >= deadline or (outstanding is not None and now - outstanding >= request_seconds):
                 raise CollectionError('collector deadline exceeded')
             try:
@@ -183,7 +201,11 @@ def supervise(target, arguments, *, request_seconds=60, run_seconds=5400, memory
                     event, value = parent.recv()
                 except (EOFError, BrokenPipeError):
                     break
-                if event == 'request-start':
+                if event == 'ready':
+                    if ready or value is not None:
+                        raise CollectionError('invalid collector heartbeat')
+                    ready = True
+                elif event == 'request-start':
                     if outstanding is not None:
                         raise CollectionError('invalid collector heartbeat')
                     outstanding = time.monotonic()
@@ -191,6 +213,11 @@ def supervise(target, arguments, *, request_seconds=60, run_seconds=5400, memory
                     outstanding = None
                 elif event == 'result':
                     result = value
+                elif event == 'error':
+                    from orbitflow.secrets import PUBLIC_CODES
+                    if not isinstance(value, str) or value not in PUBLIC_CODES:
+                        raise CollectionError('collection failed; details suppressed')
+                    raise CollectionError(value)
                 else:
                     raise CollectionError('collection failed; details suppressed')
             elif not process.is_alive():
@@ -216,14 +243,14 @@ def supervise(target, arguments, *, request_seconds=60, run_seconds=5400, memory
 
 
 def collection_worker(connection, config, stage_path):
-    from orbitflow.secrets import Registration, SecretSelector
-    from orbitflow.secrets.windows import WindowsBotVaultProvider
+    from orbitflow.secrets.factory import registration_for
     from .staging import Stage
     from .validation import Coverage
-    provider = WindowsBotVaultProvider(config['helper_path'], config['helper_sha256'], config['project_id'])
-    registration = Registration('unms', SecretSelector(name='unms-main'), provider)
+    registration = registration_for(config['binding'], config['bindings_path'])
+    secret = registration.retrieve()
+    connection.send(('ready', None))
     coverage = None if config.get('coverage') is None else Coverage(**config['coverage'])
-    with Client(config['origin'], registration.retrieve(), heartbeat=lambda event: connection.send((event, None))) as client:
+    with Client(config['origin'], secret, heartbeat=lambda event: connection.send((event, None))) as client:
         frozen = collect_into(client, Stage(stage_path), coverage)
     connection.send(('result', {'run_id': frozen['run_id'], 'digest': frozen['digest'],
                                'validation': frozen['validation']}))

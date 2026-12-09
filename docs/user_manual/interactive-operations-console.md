@@ -229,3 +229,14 @@ select `data/application/orbitflow.db`. Explicit JSON paths and existing profile
 retain their existing storage behavior. No historical observations are imported;
 only a freshly verified unique vendor/serial can preserve an old device ID.
 See the [shared inventory contract](../operations/api/backend-foundation.md#canonical-inventory-and-historical-compatibility).
+
+
+## T005 r2: Credentials & integrations
+
+Under **Environment Setting**, choose **Credentials & integrations**. This adapter is independent of Teleport routing/session setup and writes a protected `secret-bindings.toml` beside the selected `--profile` path; it does not add plaintext secrets or unknown tables to the Teleport profile. Each OS user needs their own authorized enrollment and protected metadata path.
+
+Actions: configure Bitwarden connection (fixed us/eu, organization/project UUIDs, explicit native backend); hidden local token enrollment/replacement; bind UNMS by preferred UUID or exact literal name; masked status; separately confirmed supervised read-only binding test; remove local binding; separately confirmed removal of a current/retained local token reference. No remote secret/token/account creation or revocation occurs. Do not enter a master password.
+
+Normal navigation retains existing back/cancel behavior. The exact selector prompt bypasses trimming/navigation-word interpretation; Ctrl-C cancels. The bootstrap-token prompt uses fail-closed hidden input, never ordinary Console.ask, so unavailable secure terminal input produces an error rather than echo. Replacement keeps previous local versions for separately confirmed cleanup; interruption after an atomic metadata switch can leave the new version selected, which is explicitly reported. No cross-store transaction is claimed.
+
+Only credential setup enters this menu. UNMS collection/promotion/query remain separate CLI operations and do not become device transport workflows. Windows private-path tests need qualified storage; Ubuntu on-demand use needs a same-user unlocked SecretService session. The Docker userland tests do not certify native Ubuntu desktop/kernel/services or live vault/controller access. See [UNMS setup, commands and recovery](unms-sync.md) and [integration architecture](../integrations/unms-sync.md). Earlier Issue #123/device-operation validation statements remain historical and are not upgraded by these credential tests.

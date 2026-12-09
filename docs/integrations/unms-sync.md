@@ -1,25 +1,31 @@
-# UNMS inventory integration
+# UNMS integration and product-owned credentials
 
-ORBITFLOW-HERMES-T005-P01 r1 is implemented in an uncommitted task build; independent acceptance is a separate decision against the exact integrated build, not a claim made by this architecture guide. Live completeness, private live-storage qualification and production readiness are NOT VERIFIED.
+ORBITFLOW-HERMES-T005-P01 r2 keeps the same feature branch and draft PR #4. The [canonical administrator guide](../user_manual/unms-sync.md) owns exact setup, command/config contracts, recovery and validation limits. This is on-demand local/SSH operation, not a web/scheduled/Teleport-worker integration or production release.
 
-The [canonical administrator guide](../user_manual/unms-sync.md) documents the actual commands, flags, dependencies, side effects, errors and current limitations. This first version is a separate local administrative CLI, explicitly excluding interactive-menu, web API/UI, scheduling and Teleport-worker expansion.
+## Reusable modules
 
-## Reusable boundaries
+- `secrets.__init__`: exact selector, opaque value, registration and fixed public error-code contracts.
+- `secrets.config`: protected, bounded version-1 nonsecret connection/binding TOML, separate from the closed Teleport profile; validated serialization, temporary file/fsync/atomic replacement.
+- `secrets.bootstrap`: explicitly selected current-user Windows Credential Manager or Linux SecretService, with no plaintext/discovery/unlock fallback.
+- `secrets.administration` / `console`: local connection metadata, hidden enrollment, versioned replacement/recovery, literal binding, masked status, confirmed supervised read-only probe and separately confirmed local removals. No remote vault mutation.
+- `secrets.bitwarden`: optional SDK, per-retrieval client/no disk-state file, identifier-only name lookup or direct UUID get, membership/value validation and sanitized failures.
+- `secrets.factory`: currently supports the registered UNMS binding; constructs native store/provider in the supervised child. Generic contracts remain reusable without granting arbitrary vault access.
+- `integrations.unms.client` / `collector`: exact-origin HTTPS GET transport and independent inventory passes, startup/request/run/memory containment, fixed status IPC and reaped child. No raw secret in arguments/IPC.
+- `privacy` / `staging` / `validation`: native qualified paths, owned SQLite generation, sealing, coverage/reference/structural gates. No force-completeness switch.
+- `classification`: pure endpoint-oriented v1.2.0 rules with explicit unknowns and separate direction/category/layer/health.
+- `sync` / additive migration `0026_unms_inventory`: normalized source generations/history/manual associations, atomic CAS/idempotency/audit/receipt/head change in the existing application DB; physical identity remains distinct.
+- `queries` / `cli`: bounded JSON/CSV collect/preview/promote/query; offline branches do not retrieve credentials, and read-only branches never initialize/migrate a missing DB.
 
-- `orbitflow.secrets`: selector, opaque value, provider protocol and integration registration. `secrets.windows` bridges to administrator-pinned existing Bitwarden helper bytes; it neither enrolls an identity nor creates a general vault-browsing API.
-- `orbitflow.integrations.unms.client`: GET-only controller transport, credential parsing, exact HTTPS origin, bounded responses/retries and redacted failures. Current live adapter depends on the existing Windows enrollment; Linux bootstrap is not implemented.
-- `collector`: independently enumerates sites/devices/interfaces/links and supervises a child process. No direct device transport or LLM-driven runtime configuration.
-- `privacy` / `staging` / `validation`: fail-closed private paths, owned temporary SQLite, sealing and coverage/reference/drift gates. Matching counts do not prove exhaustive visibility.
-- `classification`: pure endpoint-oriented v1.2.0 conventions; category, direction, physical/logical layer and health are independent, with unknowns retained.
-- `sync` and additive migration `0026_unms_inventory`: controller-scoped normalized generations/history/manual annotations in the existing application DB, separate from physical observed-device identity. Network work occurs outside the writer transaction; CAS, idempotency, audit/receipt and head switch are atomic within the main DB.
-- `queries` / `cli`: bounded fixed-query JSON/CSV and explicit collect/preview/promote. Read-only branches never initialize/migrate the DB.
+## Security and compatibility
 
-A qualified complete promotion retains disappeared source records with exactly **No longer Available in UNMS**; reappearance restores presence on the same source key without losing history/manual fields. There is no destructive downgrade or force-completeness flag. Production actions are outside pilot approval. Unqualified collections may be previewed, never promoted or used to mark absence.
+The runtime no longer invokes Hermes's helper, bws.exe or DPAPI enrollment. The historical `secrets.windows` adapter remains for legacy/test compatibility, not the new collection factory. Old helper collection configuration fails with migration-required; it is never silently imported. Optional dependency installation is declared in requirements-secrets.txt and requirements-unms.txt, not copied vendor artifacts.
 
-Synthetic test evidence and code inspection do not prove real helper compatibility, native ACL qualification, a full estate census, hardware behavior or production support. See the guide for qualification and recovery responsibilities.
+An installation-scoped reference is not an OS-user isolation boundary or an upstream vault permission boundary. Users enroll authorized machine-account tokens, not master passwords. Metadata is nonsecret but protected; native token storage is per OS identity. Replacement uses new versions and retained references, not a distributed transaction. Interruption after metadata commit retains the selected version; unknown commit state retains the new owned version for explicit recovery. No automatic remote revocation or prior-version deletion.
 
-## Structural comparison and parent integrity
+Linux requires a validated same-user local D-Bus/SecretService session. SDK startup/retrieval is owned by the supervised child and bounded to at most 60 seconds. The collector forwards only validated platform session references; no token/proxy/debug overrides. No service/bootstrap/host-ACL provisioning is performed by the feature.
 
-The non-mutating structural projection excludes exactly device `overview.status`, interface `status`, link `state` and site `identification.updated`, including corresponding nested endpoint records. All other currently collected structural fields remain compared. The sealed inventory and its digest retain second-pass observations; neither telemetry exclusions nor two matching passes establish exhaustive visibility or an atomic controller snapshot.
+## Inventory invariants and evidence
 
-Validation compares explicit endpoint-site and embedded-device-site IDs against the enumerated device's authoritative non-null site. Existing-but-contradictory IDs produce `wrong-parent-link-site` and prevent promotion; missing references remain separate errors. Genuine null/absent authority stays unknown. Rejection preserves prior generations, source head, manual data and audit.
+The pure structural view excludes only device overview.status, interface status, link state and site identification.updated, including nested endpoint projections. Sealed second-pass observations stay intact. Contradictory non-null endpoint/device-site identities block promotion; genuine null authority remains unknown. Qualified disappearance uses exactly **No longer Available in UNMS**, with reappearance/history/manual data preserved. Two matching passes do not prove exhaustive visibility or an atomic controller snapshot.
+
+Windows affected tests and Ubuntu 26.10 Docker userland tests are separate evidence. Container-native SecretService and POSIX spawned lifecycle results do not certify a native Ubuntu kernel/desktop/service deployment. Windows private-path lifecycle remains unqualified on the shared scratch root; no host ACLs were changed or privacy checks mocked to turn that skip green. Real SDK authentication/vault/UNMS completeness and production readiness remain NOT VERIFIED. Final exact-build acceptance belongs to the execution evidence, not this architecture description.
